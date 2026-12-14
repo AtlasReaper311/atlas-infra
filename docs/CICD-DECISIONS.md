@@ -19,6 +19,18 @@ and a couple of flags, and forwards secrets with `secrets: inherit`. The
 pipeline logic lives in one place, so a change to the deploy shape is one
 edit, not one per repo.
 
+## Production publish gate
+
+`deploy-worker.yml` and `validate-static.yml` publish to production only after checks have passed. On `main`, a gate job runs before validate and deploy. It looks for a completed successful run of the repository CI workflow (`CI`, `ci`, or `Pull request CI`, or a workflow file named `ci.yml`). A failed or unfinished CI run blocks the publish. Any other completed failing check on that same commit blocks it too. The log, Discord report, and Lab note name the failed checks. Pending checks from other workflows, such as CodeQL still running, do not delay the publish.
+
+Dev branches are not gated.
+
+The gate reads check state with the workflow token. It does not re-run the CI matrix. Callers need `actions: read`, `checks: read`, `contents: read`, and `pull-requests: read`.
+
+Callers whose CI also runs on push to `main` start the deploy workflow from `workflow_run` after that CI workflow completes. A push trigger on the same commit would refuse the publish while CI is still running. Callers whose CI runs on pull requests only keep `push` to `main`. The gate then uses the checks on the pull request that introduced the commit.
+
+A publish is skipped, not failed, when a push or `workflow_run` is no longer the tip of `main`. The newer commit publishes on its own run. `workflow_dispatch` can still publish an older commit whose checks passed.
+
 ## Token model
 
 Two Cloudflare deploy tokens, scoped as narrowly as the job allows. These

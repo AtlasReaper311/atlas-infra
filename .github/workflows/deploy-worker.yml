@@ -2,7 +2,11 @@ name: Deploy Worker (reusable)
 
 # Canonical Cloudflare Worker pipeline for Atlas Systems.
 #
-# Shape: validate -> deploy -> notify
+# Shape: checks -> validate -> deploy -> notify
+#   checks    on main, requires a completed successful CI run for this
+#             commit, or for the pull request that introduced it. Names
+#             the failed checks and publishes nothing when they have not
+#             passed. Dev is not gated. This does not re-run the CI matrix.
 #   validate  bundles the Worker (wrangler dry-run), runs optional lint/test
 #             gates, and can require public Worker contracts in the exact
 #             deploy bundle. Nothing reaches Cloudflare if validation fails.
@@ -11,7 +15,7 @@ name: Deploy Worker (reusable)
 #             action) so the version pinned in the caller repo is the one
 #             that runs, end to end.
 #   notify    posts the real outcome to the api-deploys Discord channel,
-#             green on success, red on a failed validate or deploy.
+#             green on success, red on a failed check, validate, or deploy.
 #             Also persists a summary to atlas-notify's ring buffer so
 #             the Lab Failure log shows pipeline events alongside runtime
 #             events. The persist step is fire-and-forget: if atlas-notify
@@ -67,17 +71,59 @@ on:
         required: true
       NOTIFY_TOKEN:
         required: false
+    outputs:
+      published:
+        description: "true when this run published to Cloudflare."
+        value: ${{ jobs.deploy.outputs.published }}
 
 permissions:
+  actions: read
+  checks: read
   contents: read
+  pull-requests: read
 
 concurrency:
   group: ${{ github.repository }}-deploy-worker-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  gate:
+    name: Require passing checks
+    if: ${{ github.ref_name == 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      decision: ${{ steps.decide.outputs.decision }}
+      deploy_sha: ${{ steps.decide.outputs.deploy_sha }}
+      detail: ${{ steps.decide.outputs.detail }}
+    steps:
+      - name: Check out publish gate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0, Node 24
+        with:
+          repository: AtlasReaper311/atlas-infra
+          ref: ${{ job.workflow_sha }}
+          path: .atlas-publish-gate
+          persist-credentials: false
+
+      - name: Decide whether production can publish
+        id: decide
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .atlas-publish-gate/scripts/require_publish_checks.py
+
+      - name: Block a publish whose checks failed
+        if: ${{ steps.decide.outputs.decision == 'refuse' }}
+        env:
+          DETAIL: ${{ steps.decide.outputs.detail }}
+        run: |
+          set -euo pipefail
+          echo "::error::${DETAIL}"
+          exit 1
+
   validate:
     name: Validate
+    needs: [gate]
+    if: ${{ needs.gate.result == 'skipped' || needs.gate.outputs.decision == 'publish' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -85,6 +131,8 @@ jobs:
         working-directory: ${{ inputs.working_directory }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0, Node 24
+        with:
+          ref: ${{ needs.gate.outputs.deploy_sha || github.sha }}
 
       - name: Check README style
         run: |
@@ -161,16 +209,20 @@ jobs:
 
   deploy:
     name: Deploy
-    needs: validate
+    needs: [gate, validate]
+    if: ${{ needs.validate.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
       target_env: ${{ steps.deploy_step.outputs.target_env }}
+      published: ${{ steps.deploy_step.outputs.published }}
     defaults:
       run:
         working-directory: ${{ inputs.working_directory }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0, Node 24
+        with:
+          ref: ${{ needs.gate.outputs.deploy_sha || github.sha }}
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.0.0, Node 24
         with:
@@ -212,16 +264,21 @@ jobs:
             "${WRANGLER[@]}" deploy --env dev
             echo "target_env=dev" >> "$GITHUB_OUTPUT"
           fi
+          echo "published=true" >> "$GITHUB_OUTPUT"
 
   notify:
     name: Report to Discord
-    needs: [validate, deploy]
+    needs: [gate, validate, deploy]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - name: Compose and send embed
         env:
+          GATE_RESULT: ${{ needs.gate.result }}
+          GATE_DECISION: ${{ needs.gate.outputs.decision }}
+          GATE_DETAIL: ${{ needs.gate.outputs.detail }}
+          PUBLISH_SHA: ${{ needs.gate.outputs.deploy_sha || github.sha }}
           VALIDATE_RESULT: ${{ needs.validate.result }}
           DEPLOY_RESULT: ${{ needs.deploy.result }}
           TARGET_ENV: ${{ needs.deploy.outputs.target_env }}
@@ -230,11 +287,27 @@ jobs:
           ACTOR: ${{ github.actor }}
         run: |
           set -euo pipefail
-          SHORT_SHA="${GITHUB_SHA:0:7}"
-          COMMIT_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+          PUBLISH_SHA="${PUBLISH_SHA:-$GITHUB_SHA}"
+          SHORT_SHA="${PUBLISH_SHA:0:7}"
+          COMMIT_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${PUBLISH_SHA}"
           RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
-          if [ "$DEPLOY_RESULT" = "success" ]; then
+          if [ "$GATE_RESULT" = "cancelled" ] || [ "$VALIDATE_RESULT" = "cancelled" ] || [ "$DEPLOY_RESULT" = "cancelled" ]; then
+            TITLE="Cancelled: ${WORKER_NAME}"
+            DESC="Pipeline cancelled. Nothing further was published."
+            COLOR=16763904
+            STATUS="🟡 cancelled"
+          elif [ "$GATE_RESULT" = "failure" ] || [ "$GATE_DECISION" = "refuse" ]; then
+            TITLE="Blocked: ${WORKER_NAME}"
+            DESC="${GATE_DETAIL:-Production publish blocked. The check gate failed before it could name a check.}"
+            COLOR=14830410
+            STATUS="🔴 checks failed"
+          elif [ "$GATE_DECISION" = "skip" ]; then
+            TITLE="Skipped: ${WORKER_NAME}"
+            DESC="${GATE_DETAIL:-A newer commit is on main. Nothing was published.}"
+            COLOR=9807270
+            STATUS="⚪ skipped"
+          elif [ "$DEPLOY_RESULT" = "success" ]; then
             TITLE="Deployed: ${WORKER_NAME}"
             DESC="Deployed to ${TARGET_ENV:-production} after passing validation."
             COLOR=4906624
@@ -285,6 +358,10 @@ jobs:
         continue-on-error: true
         env:
           NOTIFY_TOKEN: ${{ secrets.NOTIFY_TOKEN }}
+          GATE_RESULT: ${{ needs.gate.result }}
+          GATE_DECISION: ${{ needs.gate.outputs.decision }}
+          GATE_DETAIL: ${{ needs.gate.outputs.detail }}
+          PUBLISH_SHA: ${{ needs.gate.outputs.deploy_sha || github.sha }}
           VALIDATE_RESULT: ${{ needs.validate.result }}
           DEPLOY_RESULT: ${{ needs.deploy.result }}
           WORKER_NAME: ${{ inputs.worker_name }}
@@ -299,17 +376,26 @@ jobs:
             exit 0
           fi
 
-          SHORT_SHA="${GITHUB_SHA:0:7}"
+          PUBLISH_SHA="${PUBLISH_SHA:-$GITHUB_SHA}"
+          SHORT_SHA="${PUBLISH_SHA:0:7}"
           RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
           if [ "$DEPLOY_RESULT" = "success" ]; then
             LEVEL="success"
             TITLE="Deployed: ${WORKER_NAME}"
             MSG="Deployed to production [${SHORT_SHA}]"
-          elif [ "$DEPLOY_RESULT" = "cancelled" ] || [ "$VALIDATE_RESULT" = "cancelled" ]; then
+          elif [ "$GATE_RESULT" = "cancelled" ] || [ "$DEPLOY_RESULT" = "cancelled" ] || [ "$VALIDATE_RESULT" = "cancelled" ]; then
             LEVEL="warning"
             TITLE="Cancelled: ${WORKER_NAME}"
             MSG="Pipeline cancelled [${SHORT_SHA}]"
+          elif [ "$GATE_RESULT" = "failure" ] || [ "$GATE_DECISION" = "refuse" ]; then
+            LEVEL="failure"
+            TITLE="Blocked: ${WORKER_NAME}"
+            MSG="${GATE_DETAIL:-Checks failed, nothing published} [${SHORT_SHA}]"
+          elif [ "$GATE_DECISION" = "skip" ]; then
+            LEVEL="info"
+            TITLE="Skipped: ${WORKER_NAME}"
+            MSG="${GATE_DETAIL:-A newer commit is on main.} [${SHORT_SHA}]"
           elif [ "$VALIDATE_RESULT" != "success" ]; then
             LEVEL="failure"
             TITLE="Blocked: ${WORKER_NAME}"
