@@ -2,11 +2,23 @@
 # Set project_name to the Cloudflare Pages project name and site_label
 # to the public hostname. Disconnect native Pages Git integration after
 # confirming this workflow deploys correctly (see implementation guide).
+#
+# On main, validate-static.yml publishes only after CI has passed. It reads
+# the pull request checks when CI does not run on the merge commit, and it
+# does not re-run the CI matrix. If this repo also runs CI on push to main,
+# replace that push trigger with workflow_run so the gate does not race CI.
 name: Deploy
 
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+  pull-requests: read
 
 jobs:
   deploy:
