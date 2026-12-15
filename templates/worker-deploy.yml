@@ -1,18 +1,13 @@
 # Copy to .github/workflows/deploy.yml in a Worker repo.
 # Change worker_name. Set run_lint / run_tests to match what the repo has.
 #
-# Production publishes only after CI has passed. The reusable workflow reads
-# that result; it does not re-run the CI matrix. This caller starts after CI
-# completes on main so the gate does not race an in-progress run. Keep a
-# push trigger instead of workflow_run only when CI does not run on main
-# (pull requests only). Dev still publishes on push and is not gated.
+# A push or merge to main runs CI and does not start this workflow.
+# Production publish is workflow_dispatch, after CI has passed. The
+# reusable workflow reads that result; it does not re-run the CI matrix.
+# Dev still publishes on push and is not gated.
 name: Deploy
 
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types: [completed]
-    branches: [main]
   push:
     branches: [dev]
   workflow_dispatch:
@@ -25,11 +20,12 @@ permissions:
 
 jobs:
   deploy:
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.ref_name != 'main' }}
     uses: AtlasReaper311/atlas-infra/.github/workflows/deploy-worker.yml@main
     with:
       worker_name: REPLACE_ME
       working_directory: "."
       run_lint: true
       run_tests: false
+      caller_event: ${{ github.event_name }}
     secrets: inherit

@@ -3,15 +3,12 @@
 # to the public hostname. Disconnect native Pages Git integration after
 # confirming this workflow deploys correctly (see implementation guide).
 #
-# On main, validate-static.yml publishes only after CI has passed. It reads
-# the pull request checks when CI does not run on the merge commit, and it
-# does not re-run the CI matrix. If this repo also runs CI on push to main,
-# replace that push trigger with workflow_run so the gate does not race CI.
+# A push or merge to main runs CI and does not start this workflow.
+# Production publish is workflow_dispatch, after CI has passed.
+# validate-static.yml reads those checks and does not re-run the CI matrix.
 name: Deploy
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -22,11 +19,13 @@ permissions:
 
 jobs:
   deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     uses: AtlasReaper311/atlas-infra/.github/workflows/validate-static.yml@main
     with:
       project_name: REPLACE_ME
       site_label: REPLACE_ME
       inject_build_meta: false
+      caller_event: ${{ github.event_name }}
       # Optional: add CF_CACHE_PURGE_TOKEN and CF_ZONE_ID repo secrets to
       # purge Cloudflare edge cache after a successful Pages deploy.
     secrets: inherit

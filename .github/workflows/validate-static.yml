@@ -3,10 +3,12 @@ name: Validate and deploy static site (reusable)
 # Canonical static-site pipeline for Atlas Systems.
 #
 # Shape: checks -> validate -> deploy -> notify
-#   checks    on main, requires a completed successful CI run for this
-#             commit, or for the pull request that introduced it. Names
-#             the failed checks and publishes nothing when they have not
-#             passed. This does not re-run the CI matrix.
+#   checks    on main, runs only for the explicit workflow_dispatch
+#             publish step. A push or merge does not publish. The step
+#             requires a completed successful CI run for this commit, or
+#             for the pull request that introduced it. Names the failed
+#             checks and publishes nothing when they have not passed.
+#             This does not re-run the CI matrix.
 #   validate  runs html-validate and an offline (internal-link) lychee
 #             check. A broken tag or dead relative link fails the job, so
 #             nothing reaches Cloudflare Pages.
@@ -52,6 +54,11 @@ on:
         type: boolean
       publish_exclude_file:
         description: "Optional repository-relative rsync exclude file used to stage the Pages publish directory."
+        required: false
+        default: ""
+        type: string
+      caller_event:
+        description: "Event that started the caller. Production publish runs only for workflow_dispatch."
         required: false
         default: ""
         type: string
@@ -106,6 +113,7 @@ jobs:
         id: decide
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          ATLAS_PUBLISH_EVENT: ${{ inputs.caller_event }}
         run: python3 .atlas-publish-gate/scripts/require_publish_checks.py
 
       - name: Block a publish whose checks failed

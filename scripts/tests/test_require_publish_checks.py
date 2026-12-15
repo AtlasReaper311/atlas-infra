@@ -56,7 +56,7 @@ def check(
 
 def decide(**overrides) -> gate.Decision:
     payload = {
-        "event_name": "push",
+        "event_name": "workflow_dispatch",
         "deploy_sha": SHA,
         "tip_sha": SHA,
         "ref_name": "main",
@@ -132,12 +132,20 @@ class RequirePublishChecksTests(unittest.TestCase):
         self.assertEqual("refuse", decision.action)
         self.assertIn("No passing CI run", decision.detail)
 
-    def test_older_main_push_is_skipped_instead_of_published(self) -> None:
-        decision = decide(tip_sha=TIP, runs=[run(conclusion="failure")], checks=[])
+    def test_push_to_main_does_not_publish_even_when_ci_passed(self) -> None:
+        decision = decide(event_name="push")
         self.assertEqual("skip", decision.action)
+        self.assertIn("does not publish", decision.detail)
         self.assertIn(SHA[:7], decision.detail)
-        self.assertIn(TIP[:7], decision.detail)
-        self.assertNotIn("Failed", decision.detail)
+
+    def test_workflow_run_on_main_does_not_publish(self) -> None:
+        decision = decide(event_name="workflow_run", runs=[], checks=[])
+        self.assertEqual("skip", decision.action)
+        self.assertIn("workflow_dispatch", decision.detail)
+
+    def test_workflow_call_on_main_does_not_publish(self) -> None:
+        decision = decide(event_name="workflow_call")
+        self.assertEqual("skip", decision.action)
 
     def test_workflow_dispatch_can_publish_a_non_tip_commit_whose_ci_passed(self) -> None:
         decision = decide(event_name="workflow_dispatch", tip_sha=TIP)
@@ -204,7 +212,8 @@ class RequirePublishChecksTests(unittest.TestCase):
             checks=[],
             pull_request_evidence=[(PR_HEAD, [run()], [check()])],
         )
-        self.assertEqual("refuse", decision.action)
+        self.assertEqual("skip", decision.action)
+        self.assertNotIn("CI passed", decision.detail)
 
     def test_dev_ref_is_not_gated(self) -> None:
         decision = decide(ref_name="dev", runs=[], checks=[])
@@ -265,6 +274,46 @@ class RequirePublishChecksTests(unittest.TestCase):
         self.assertIn("lint (failure)", text)
         self.assertIn("lint (failure)", summary_text)
 
+    def test_push_to_main_skips_without_reading_github(self) -> None:
+        class Boom(github_api.GitHubClient):
+            def get(self, path: str):
+                raise AssertionError(path)
+
+        environ = {
+            "GITHUB_TOKEN": "secret-token-value",
+            "GITHUB_REPOSITORY": "AtlasReaper311/example",
+            "GITHUB_EVENT_NAME": "push",
+            "GITHUB_EVENT_PATH": "",
+            "GITHUB_SHA": SHA,
+            "GITHUB_REF_NAME": "main",
+        }
+        decision = gate.decide_or_refuse(Boom("secret-token-value"), environ)
+        self.assertEqual("skip", decision.action)
+        self.assertIn("does not publish", decision.detail)
+        self.assertNotIn("secret-token-value", decision.detail)
+
+    def test_caller_event_selects_the_explicit_publish_step(self) -> None:
+        class Checks(github_api.GitHubClient):
+            def get(self, path: str):
+                if "/actions/runs" in path:
+                    return {"workflow_runs": [run()]}
+                if "/check-runs" in path:
+                    return {"check_runs": [check()]}
+                raise AssertionError(path)
+
+        environ = {
+            "GITHUB_TOKEN": "secret-token-value",
+            "GITHUB_REPOSITORY": "AtlasReaper311/example",
+            "GITHUB_EVENT_NAME": "workflow_call",
+            "ATLAS_PUBLISH_EVENT": "workflow_dispatch",
+            "GITHUB_EVENT_PATH": "",
+            "GITHUB_SHA": SHA,
+            "GITHUB_REF_NAME": "main",
+        }
+        decision = gate.decide_from_github(Checks("secret-token-value"), environ)
+        self.assertEqual("publish", decision.action)
+        self.assertNotIn("secret-token-value", decision.detail)
+
     def test_api_failure_refuses_without_echoing_a_token(self) -> None:
         class Denied(github_api.GitHubClient):
             def get(self, path: str):
@@ -273,7 +322,7 @@ class RequirePublishChecksTests(unittest.TestCase):
         environ = {
             "GITHUB_TOKEN": "secret-token-value",
             "GITHUB_REPOSITORY": "AtlasReaper311/example",
-            "GITHUB_EVENT_NAME": "push",
+            "GITHUB_EVENT_NAME": "workflow_dispatch",
             "GITHUB_EVENT_PATH": "",
             "GITHUB_SHA": SHA,
             "GITHUB_REF_NAME": "main",
@@ -296,6 +345,19 @@ class RequirePublishChecksTests(unittest.TestCase):
             self.assertIn("pull-requests: read", text)
             notify = text.split("Compose and send embed", 1)[1]
             self.assertLess(notify.index("GATE_DECISION"), notify.index("VALIDATE_RESULT"))
+            self.assertIn("caller_event:", text)
+            self.assertIn("ATLAS_PUBLISH_EVENT:", text)
+
+        templates = Path(__file__).resolve().parents[2] / "templates"
+        worker = (templates / "worker-deploy.yml").read_text(encoding="utf-8")
+        static = (templates / "static-deploy.yml").read_text(encoding="utf-8")
+        self.assertIn("workflow_dispatch:", worker)
+        self.assertIn("workflow_dispatch:", static)
+        self.assertNotIn("branches: [main]", worker)
+        self.assertNotIn("workflow_run:", worker)
+        self.assertNotIn("push:", static)
+        self.assertIn("caller_event: ${{ github.event_name }}", worker)
+        self.assertIn("caller_event: ${{ github.event_name }}", static)
 
 
 if __name__ == "__main__":

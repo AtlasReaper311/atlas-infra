@@ -3,10 +3,12 @@ name: Deploy Worker (reusable)
 # Canonical Cloudflare Worker pipeline for Atlas Systems.
 #
 # Shape: checks -> validate -> deploy -> notify
-#   checks    on main, requires a completed successful CI run for this
-#             commit, or for the pull request that introduced it. Names
-#             the failed checks and publishes nothing when they have not
-#             passed. Dev is not gated. This does not re-run the CI matrix.
+#   checks    on main, runs only for the explicit workflow_dispatch
+#             publish step. A push or merge does not publish. The step
+#             requires a completed successful CI run for this commit, or
+#             for the pull request that introduced it. Names the failed
+#             checks and publishes nothing when they have not passed.
+#             Dev is not gated. This does not re-run the CI matrix.
 #   validate  bundles the Worker (wrangler dry-run), runs optional lint/test
 #             gates, and can require public Worker contracts in the exact
 #             deploy bundle. Nothing reaches Cloudflare if validation fails.
@@ -62,6 +64,11 @@ on:
         required: false
         default: ""
         type: string
+      caller_event:
+        description: "Event that started the caller. Production publish runs only for workflow_dispatch."
+        required: false
+        default: ""
+        type: string
     secrets:
       CF_WORKERS_DEPLOY_TOKEN:
         required: true
@@ -109,6 +116,7 @@ jobs:
         id: decide
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          ATLAS_PUBLISH_EVENT: ${{ inputs.caller_event }}
         run: python3 .atlas-publish-gate/scripts/require_publish_checks.py
 
       - name: Block a publish whose checks failed
