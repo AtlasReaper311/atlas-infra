@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """Decide whether a production publish may proceed.
 
-The gate reads check state for the commit being published. It does not
-re-run CI. A failed or unfinished CI workflow blocks the publish, and the
-decision names the checks that failed.
+A push or merge to main runs checks and does not publish. Production
+publish is the explicit workflow_dispatch step. The gate reads check
+state for that commit. It does not re-run CI. A failed or unfinished CI
+workflow blocks the publish, and the decision names the checks that failed.
 
-On a main push whose CI ran on the pull request rather than on the merge
-commit, the gate uses that pull request's completed checks. When CI is
-still running on the publish commit itself, the gate refuses. Callers that
-start CI and deploy on the same push should use workflow_run so deploy
-starts after CI completes.
+On an explicit publish whose CI ran on the pull request rather than on
+the commit itself, the gate uses that pull request's completed checks.
+When CI is still running on the publish commit, the gate refuses.
 """
 
 from __future__ import annotations
@@ -176,17 +175,14 @@ def evaluate(
             f"Checks gate does not apply to {ref_name}.",
         )
 
-    if (
-        event_name in {"push", "workflow_run"}
-        and tip_sha
-        and tip_sha.lower() != deploy_sha.lower()
-    ):
+    if event_name != "workflow_dispatch":
         return Decision(
             "skip",
             deploy_sha,
             limit_detail(
-                "Skipped production publish for "
-                f"{short_sha(deploy_sha)} because main is at {short_sha(tip_sha)}."
+                "A push or merge to main runs checks and does not publish "
+                "production. Publish "
+                f"{short_sha(deploy_sha)} with workflow_dispatch after checks pass."
             ),
         )
 
@@ -195,8 +191,6 @@ def evaluate(
         return Decision("publish", deploy_sha, f"CI passed for {short_sha(deploy_sha)}.")
     if state in {"pending", "failed"}:
         return blocked(deploy_sha, reason)
-    if event_name == "workflow_run":
-        return blocked(deploy_sha, "No passing CI run for this commit.")
 
     for _head, pr_runs, pr_checks in pull_request_evidence:
         pr_state, pr_reason = judgment(pr_runs, pr_checks)
@@ -376,9 +370,22 @@ def load_event(path: str) -> dict[str, Any]:
     return payload
 
 
+def effective_event_name(environ: dict[str, str]) -> str:
+    """Prefer the caller event when a reusable workflow sets it.
+
+    Inside a called workflow GitHub may report workflow_call. Callers pass
+    the original event as ATLAS_PUBLISH_EVENT so a push cannot publish.
+    """
+
+    override = environ.get("ATLAS_PUBLISH_EVENT", "").strip()
+    if override:
+        return override
+    return environ.get("GITHUB_EVENT_NAME", "")
+
+
 def decide_from_github(client: GitHubClient, environ: dict[str, str]) -> Decision:
     repository = environ.get("GITHUB_REPOSITORY", "")
-    event_name = environ.get("GITHUB_EVENT_NAME", "")
+    event_name = effective_event_name(environ)
     ref_name = environ.get("GITHUB_REF_NAME", "")
     github_sha = environ.get("GITHUB_SHA", "")
     if not repository or not github_sha:
@@ -388,7 +395,7 @@ def decide_from_github(client: GitHubClient, environ: dict[str, str]) -> Decisio
         )
 
     event = load_event(environ.get("GITHUB_EVENT_PATH", ""))
-    deploy_sha = resolve_deploy_sha(event_name, github_sha, event)
+    deploy_sha = resolve_deploy_sha(environ.get("GITHUB_EVENT_NAME", ""), github_sha, event)
     if ref_name and ref_name != "main":
         return evaluate(
             event_name=event_name,
@@ -400,24 +407,18 @@ def decide_from_github(client: GitHubClient, environ: dict[str, str]) -> Decisio
             pull_request_evidence=[],
         )
 
-    repo = quote_path(repository)
-    tip_payload = client.get(f"repos/{repo}/commits/{quote_ref('main')}")
-    tip_sha = str(tip_payload.get("sha") or "") if isinstance(tip_payload, dict) else ""
-    if (
-        event_name in {"push", "workflow_run"}
-        and tip_sha
-        and tip_sha.lower() != deploy_sha.lower()
-    ):
+    if event_name != "workflow_dispatch":
         return evaluate(
             event_name=event_name,
             deploy_sha=deploy_sha,
-            tip_sha=tip_sha,
-            ref_name=ref_name,
+            tip_sha=None,
+            ref_name=ref_name or "main",
             runs=[],
             checks=[],
             pull_request_evidence=[],
         )
 
+    repo = quote_path(repository)
     runs = merge_run(workflow_runs(client, repository, deploy_sha), event_workflow_run(event))
     checks = enrich_failed_jobs(
         client,
@@ -427,7 +428,7 @@ def decide_from_github(client: GitHubClient, environ: dict[str, str]) -> Decisio
     )
     state, _reason = judgment(runs, checks)
     evidence: list[tuple[str, list[dict[str, Any]], list[dict[str, Any]]]] = []
-    if state == "missing" and event_name != "workflow_run":
+    if state == "missing":
         commit = client.get(f"repos/{repo}/commits/{quote_ref(deploy_sha)}")
         message = ""
         if isinstance(commit, dict):
@@ -445,7 +446,7 @@ def decide_from_github(client: GitHubClient, environ: dict[str, str]) -> Decisio
     return evaluate(
         event_name=event_name,
         deploy_sha=deploy_sha,
-        tip_sha=tip_sha,
+        tip_sha=None,
         ref_name=ref_name,
         runs=runs,
         checks=checks,

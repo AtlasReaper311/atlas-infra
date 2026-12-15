@@ -21,15 +21,15 @@ edit, not one per repo.
 
 ## Production publish gate
 
-`deploy-worker.yml` and `validate-static.yml` publish to production only after checks have passed. On `main`, a gate job runs before validate and deploy. It looks for a completed successful run of the repository CI workflow (`CI`, `ci`, or `Pull request CI`, or a workflow file named `ci.yml`). A failed or unfinished CI run blocks the publish. Any other completed failing check on that same commit blocks it too. The log, Discord report, and Lab note name the failed checks. Pending checks from other workflows, such as CodeQL still running, do not delay the publish.
+A push or merge to `main` runs the repository CI workflow and does not publish production. Publishing is a separate `workflow_dispatch` of the deploy workflow. Voice-triggered deploy uses that same dispatch. A green CI run is not a production publish.
 
-Dev branches are not gated.
+`deploy-worker.yml` and `validate-static.yml` publish to production only when that explicit step runs and checks have passed. On `main`, a gate job runs before validate and deploy. It looks for a completed successful run of the repository CI workflow (`CI`, `ci`, or `Pull request CI`, or a workflow file named `ci.yml`). A failed or unfinished CI run blocks the publish. Any other completed failing check on that same commit blocks it too. The log, Discord report, and Lab note name the failed checks. Pending checks from other workflows, such as CodeQL still running, do not delay the publish.
 
-The gate reads check state with the workflow token. It does not re-run the CI matrix. Callers need `actions: read`, `checks: read`, `contents: read`, and `pull-requests: read`.
+Dev branches are not gated. A push to `dev` can still publish the dev environment.
 
-Callers whose CI also runs on push to `main` start the deploy workflow from `workflow_run` after that CI workflow completes. A push trigger on the same commit would refuse the publish while CI is still running. Callers whose CI runs on pull requests only keep `push` to `main`. The gate then uses the checks on the pull request that introduced the commit.
+The gate reads check state with the workflow token. It does not re-run the CI matrix. Callers need `actions: read`, `checks: read`, `contents: read`, and `pull-requests: read`. Callers pass `caller_event` so a reusable workflow can tell a push from the explicit publish step.
 
-A publish is skipped, not failed, when a push or `workflow_run` is no longer the tip of `main`. The newer commit publishes on its own run. `workflow_dispatch` can still publish an older commit whose checks passed.
+A push, merge, or `workflow_run` on `main` does not publish, even if the deploy workflow is invoked. `workflow_dispatch` can publish an older commit whose checks passed. When CI for that commit ran on the pull request rather than on the commit itself, the gate uses the pull request's completed checks.
 
 ## Token model
 

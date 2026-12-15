@@ -10,7 +10,7 @@ The public estate declaration in `atlas-api-public/data/estate.manifest.json` re
 
 ## Deployment rule
 
-On `main`, the production publish gate runs before this validation. A missing or failed CI result blocks the deploy and names the failed checks. The gate does not re-run CI. Contract validation runs after that gate allows the publish, after `wrangler deploy --dry-run --outdir dist`, and before any Cloudflare deployment step.
+On `main`, production publish is a separate `workflow_dispatch`. The publish gate runs before contract validation and only on that step. A missing or failed CI result blocks the deploy and names the failed checks. The gate does not re-run CI. A push or merge to `main` runs checks and does not publish. Contract validation runs after that gate allows the publish, after `wrangler deploy --dry-run --outdir dist`, and before any Cloudflare deployment step.
 
 The validator reads only the generated deploy bundle. It does not call a live endpoint, require provider credentials, read secrets, or mutate Cloudflare state.
 
