@@ -360,5 +360,286 @@ class RequirePublishChecksTests(unittest.TestCase):
         self.assertIn("caller_event: ${{ github.event_name }}", static)
 
 
+class Clock:
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.sleeps: list[float] = []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+class SequencedGitHub(github_api.GitHubClient):
+    """Return one evidence frame per read of the publish commit's runs."""
+
+    def __init__(self, frames: list[dict]) -> None:
+        super().__init__("secret-token-value")
+        self.frames = frames
+        self.index = -1
+        self.current: dict = {}
+
+    def get(self, path: str):
+        if f"/actions/runs?head_sha={SHA}" in path and "/jobs" not in path:
+            self.index += 1
+            self.current = self.frames[min(self.index, len(self.frames) - 1)]
+            return {"workflow_runs": self.current.get("runs", [])}
+        if f"/commits/{SHA}/check-runs" in path:
+            return {"check_runs": self.current.get("checks", [])}
+        if f"/commits/{SHA}/pulls" in path:
+            return self.current.get("pulls", [])
+        if path.rstrip("/").endswith(f"/commits/{SHA}"):
+            return {"sha": SHA, "commit": {"message": self.current.get("message", "")}}
+        if f"/actions/runs?head_sha={PR_HEAD}" in path:
+            return {"workflow_runs": self.current.get("pr_runs", [])}
+        if f"/commits/{PR_HEAD}/check-runs" in path:
+            return {"check_runs": self.current.get("pr_checks", [])}
+        if "/jobs" in path:
+            return {"jobs": self.current.get("jobs", [])}
+        raise AssertionError(path)
+
+
+def dispatch_env(**extra: str) -> dict[str, str]:
+    environ = {
+        "GITHUB_TOKEN": "secret-token-value",
+        "GITHUB_REPOSITORY": "AtlasReaper311/example",
+        "GITHUB_EVENT_NAME": "workflow_dispatch",
+        "GITHUB_EVENT_PATH": "",
+        "GITHUB_SHA": SHA,
+        "GITHUB_REF_NAME": "main",
+        "ATLAS_PUBLISH_POLL_SECONDS": "15",
+    }
+    environ.update(extra)
+    return environ
+
+
+def running_ci(name: str = "Pull request CI") -> dict:
+    return {
+        "runs": [run(status="in_progress", conclusion=None, name=name, url="https://github.com/example/actions/runs/7")],
+        "checks": [],
+    }
+
+
+class ExplicitPublishWaitTests(unittest.TestCase):
+    def decide(self, frames: list[dict], clock: Clock, **env: str) -> gate.Decision:
+        return gate.decide_or_refuse(
+            SequencedGitHub(frames),
+            dispatch_env(**env),
+            sleep=clock.sleep,
+            monotonic=clock.monotonic,
+        )
+
+    def test_ci_that_turns_green_during_the_wait_can_publish(self) -> None:
+        clock = Clock()
+        decision = self.decide(
+            [
+                running_ci(),
+                {"runs": [run(name="Pull request CI")], "checks": [check()]},
+            ],
+            clock,
+            ATLAS_PUBLISH_WAIT_SECONDS="60",
+        )
+        self.assertEqual("publish", decision.action)
+        self.assertIn(SHA[:7], decision.detail)
+        self.assertTrue(clock.sleeps)
+        self.assertNotIn("secret-token-value", decision.detail)
+        self.assertNotIn("\n", decision.detail)
+
+    def test_ci_that_fails_during_the_wait_refuses(self) -> None:
+        clock = Clock()
+        decision = self.decide(
+            [
+                running_ci(),
+                {
+                    "runs": [run(name="Pull request CI", conclusion="failure")],
+                    "checks": [
+                        check(
+                            "lint",
+                            conclusion="failure",
+                            url="https://github.com/example/runs/lint",
+                        )
+                    ],
+                },
+            ],
+            clock,
+            ATLAS_PUBLISH_WAIT_SECONDS="60",
+        )
+        self.assertEqual("refuse", decision.action)
+        self.assertIn("lint (failure)", decision.detail)
+        self.assertNotIn("did not finish within", decision.detail)
+        self.assertTrue(clock.sleeps)
+
+    def test_ci_that_never_finishes_refuses_with_the_bound(self) -> None:
+        clock = Clock()
+        decision = self.decide(
+            [running_ci()],
+            clock,
+            ATLAS_PUBLISH_WAIT_SECONDS="45",
+        )
+        self.assertEqual("refuse", decision.action)
+        self.assertIn("CI did not finish within 45 seconds", decision.detail)
+        self.assertIn("Pull request CI", decision.detail)
+        self.assertIn("https://github.com/example/actions/runs/7", decision.detail)
+        self.assertGreaterEqual(clock.now, 45)
+        self.assertNotIn("secret-token-value", decision.detail)
+
+    def test_ci_skipped_during_the_wait_keeps_the_skipped_refusal(self) -> None:
+        clock = Clock()
+        decision = self.decide(
+            [
+                running_ci(),
+                {"runs": [run(name="Pull request CI", conclusion="skipped")], "checks": []},
+            ],
+            clock,
+            ATLAS_PUBLISH_WAIT_SECONDS="60",
+        )
+        self.assertEqual("refuse", decision.action)
+        self.assertIn("skipped", decision.detail)
+        self.assertNotIn("did not finish within", decision.detail)
+
+    def test_missing_ci_does_not_wait(self) -> None:
+        clock = Clock()
+        decision = self.decide([{"runs": [], "checks": []}], clock, ATLAS_PUBLISH_WAIT_SECONDS="60")
+        self.assertEqual("refuse", decision.action)
+        self.assertIn("No passing CI run", decision.detail)
+        self.assertEqual([], clock.sleeps)
+
+    def test_ci_that_disappears_during_the_wait_refuses(self) -> None:
+        clock = Clock()
+        decision = self.decide(
+            [running_ci(), {"runs": [], "checks": []}],
+            clock,
+            ATLAS_PUBLISH_WAIT_SECONDS="60",
+        )
+        self.assertEqual("refuse", decision.action)
+        self.assertIn("No passing CI run", decision.detail)
+        self.assertNotIn("did not finish within", decision.detail)
+
+    def test_blocking_completed_checks_refuse_after_ci_turns_green(self) -> None:
+        for conclusion in ("failure", "timed_out", "startup_failure", "action_required"):
+            with self.subTest(conclusion=conclusion):
+                clock = Clock()
+                decision = self.decide(
+                    [
+                        running_ci(),
+                        {
+                            "runs": [run(name="Pull request CI")],
+                            "checks": [check("audit", conclusion=conclusion)],
+                        },
+                    ],
+                    clock,
+                    ATLAS_PUBLISH_WAIT_SECONDS="60",
+                )
+                self.assertEqual("refuse", decision.action)
+                self.assertIn(conclusion, decision.detail)
+
+    def test_unset_wait_still_refuses_immediately(self) -> None:
+        clock = Clock()
+        decision = self.decide([running_ci()], clock)
+        self.assertEqual("refuse", decision.action)
+        self.assertIn("has not finished", decision.detail)
+        self.assertNotIn("did not finish within", decision.detail)
+        self.assertEqual([], clock.sleeps)
+
+    def test_unreadable_wait_bound_refuses_without_reading_checks(self) -> None:
+        class Boom(github_api.GitHubClient):
+            def get(self, path: str):
+                raise AssertionError(path)
+
+        decision = gate.decide_or_refuse(
+            Boom("secret-token-value"),
+            dispatch_env(ATLAS_PUBLISH_WAIT_SECONDS="30s"),
+        )
+        self.assertEqual("refuse", decision.action)
+        self.assertIn("ATLAS_PUBLISH_WAIT_SECONDS", decision.detail)
+        self.assertNotIn("secret-token-value", decision.detail)
+
+    def test_push_does_not_publish_or_wait(self) -> None:
+        class Boom(github_api.GitHubClient):
+            def get(self, path: str):
+                raise AssertionError(path)
+
+        clock = Clock()
+        environ = dispatch_env(ATLAS_PUBLISH_WAIT_SECONDS="1800")
+        environ["GITHUB_EVENT_NAME"] = "push"
+        decision = gate.decide_or_refuse(
+            Boom("secret-token-value"),
+            environ,
+            sleep=clock.sleep,
+            monotonic=clock.monotonic,
+        )
+        self.assertEqual("skip", decision.action)
+        self.assertIn("does not publish", decision.detail)
+        self.assertEqual([], clock.sleeps)
+
+    def test_github_error_during_the_wait_refuses(self) -> None:
+        class Flaky(SequencedGitHub):
+            def get(self, path: str):
+                if self.index >= 0 and f"/actions/runs?head_sha={SHA}" in path:
+                    raise github_api.GitHubApiError(403, "GET", path, "Resource not accessible")
+                return super().get(path)
+
+        clock = Clock()
+        decision = gate.decide_or_refuse(
+            Flaky([running_ci()]),
+            dispatch_env(ATLAS_PUBLISH_WAIT_SECONDS="60"),
+            sleep=clock.sleep,
+            monotonic=clock.monotonic,
+        )
+        self.assertEqual("refuse", decision.action)
+        self.assertIn("could not read GitHub checks", decision.detail)
+        self.assertIn("403", decision.detail)
+        self.assertNotIn("secret-token-value", decision.detail)
+
+    def test_pull_request_ci_that_turns_green_during_the_wait_can_publish(self) -> None:
+        clock = Clock()
+        pending = {
+            "runs": [],
+            "checks": [],
+            "message": "Ship the gate (#12)",
+            "pulls": [
+                {
+                    "number": 12,
+                    "merged_at": "2026-12-16T15:18:47Z",
+                    "head": {"sha": PR_HEAD},
+                }
+            ],
+            "pr_runs": [
+                run(
+                    status="in_progress",
+                    conclusion=None,
+                    name="Pull request CI",
+                    url="https://github.com/example/actions/runs/8",
+                )
+            ],
+            "pr_checks": [],
+        }
+        ready = dict(pending)
+        ready["pr_runs"] = [run(name="Pull request CI")]
+        ready["pr_checks"] = [check()]
+        decision = self.decide([pending, ready], clock, ATLAS_PUBLISH_WAIT_SECONDS="60")
+        self.assertEqual("publish", decision.action)
+        self.assertTrue(clock.sleeps)
+
+    def test_stuck_clock_refuses_instead_of_spinning(self) -> None:
+        clock = Clock()
+
+        def stuck(seconds: float) -> None:
+            clock.sleeps.append(seconds)
+
+        decision = gate.decide_or_refuse(
+            SequencedGitHub([running_ci()]),
+            dispatch_env(ATLAS_PUBLISH_WAIT_SECONDS="60"),
+            sleep=stuck,
+            monotonic=clock.monotonic,
+        )
+        self.assertEqual("refuse", decision.action)
+        self.assertIn("did not finish within 1 minute", decision.detail)
+        self.assertEqual(1, len(clock.sleeps))
+
+
 if __name__ == "__main__":
     unittest.main()

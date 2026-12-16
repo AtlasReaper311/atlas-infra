@@ -8,7 +8,9 @@ workflow blocks the publish, and the decision names the checks that failed.
 
 On an explicit publish whose CI ran on the pull request rather than on
 the commit itself, the gate uses that pull request's completed checks.
-When CI is still running on the publish commit, the gate refuses.
+When that CI is still running, a caller that sets ATLAS_PUBLISH_WAIT_SECONDS
+waits, bounded, for it to finish. Unset, the gate still refuses immediately.
+A wait that expires, or a GitHub result that cannot be read, does not publish.
 """
 
 from __future__ import annotations
@@ -17,6 +19,8 @@ import json
 import os
 import re
 import sys
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -32,6 +36,9 @@ BLOCKING_CONCLUSIONS = frozenset(
 )
 CI_WORKFLOW_NAMES = frozenset({"ci", "pull request ci"})
 DETAIL_LIMIT = 900
+PUBLISH_WAIT_ENV = "ATLAS_PUBLISH_WAIT_SECONDS"
+PUBLISH_POLL_ENV = "ATLAS_PUBLISH_POLL_SECONDS"
+DEFAULT_POLL_SECONDS = 15.0
 PR_SQUASH = re.compile(r"\(#(\d+)\)\s*$")
 PR_MERGE = re.compile(r"pull request #(\d+)", re.IGNORECASE)
 
@@ -158,6 +165,25 @@ def judgment(
     return "failed", f"Failed checks: {format_failures(checks, run)}."
 
 
+def gate_state(
+    runs: list[dict[str, Any]],
+    checks: list[dict[str, Any]],
+    pull_request_evidence: list[tuple[str, list[dict[str, Any]], list[dict[str, Any]]]],
+) -> tuple[str, str]:
+    """Return success, pending, failed, or missing for one publish commit."""
+
+    state, reason = judgment(runs, checks)
+    if state != "missing":
+        return state, reason
+    for _head, pr_runs, pr_checks in pull_request_evidence:
+        pr_state, pr_reason = judgment(pr_runs, pr_checks)
+        if pr_state == "success":
+            return "success", ""
+        if pr_state in {"pending", "failed"}:
+            return pr_state, pr_reason
+    return "missing", ""
+
+
 def evaluate(
     *,
     event_name: str,
@@ -186,23 +212,113 @@ def evaluate(
             ),
         )
 
-    state, reason = judgment(runs, checks)
+    state, reason = gate_state(runs, checks, pull_request_evidence)
     if state == "success":
         return Decision("publish", deploy_sha, f"CI passed for {short_sha(deploy_sha)}.")
     if state in {"pending", "failed"}:
         return blocked(deploy_sha, reason)
-
-    for _head, pr_runs, pr_checks in pull_request_evidence:
-        pr_state, pr_reason = judgment(pr_runs, pr_checks)
-        if pr_state == "success":
-            return Decision(
-                "publish",
-                deploy_sha,
-                f"CI passed for {short_sha(deploy_sha)}.",
-            )
-        if pr_state in {"pending", "failed"}:
-            return blocked(deploy_sha, pr_reason)
     return blocked(deploy_sha, "No passing CI run for this commit.")
+
+
+def format_wait_limit(seconds: int) -> str:
+    if seconds > 0 and seconds % 60 == 0:
+        minutes = seconds // 60
+        unit = "minute" if minutes == 1 else "minutes"
+        return f"{minutes} {unit}"
+    unit = "second" if seconds == 1 else "seconds"
+    return f"{seconds} {unit}"
+
+
+def parse_wait_seconds(environ: dict[str, str]) -> int | None:
+    """Return the explicit-publish wait bound.
+
+    Blank means do not wait. A value that is not a whole number of
+    seconds is unreadable, and the caller must refuse rather than publish.
+    """
+
+    raw = environ.get(PUBLISH_WAIT_ENV, "").strip()
+    if raw == "":
+        return 0
+    if not raw.isdigit():
+        return None
+    return int(raw)
+
+
+def parse_poll_seconds(environ: dict[str, str]) -> float:
+    raw = environ.get(PUBLISH_POLL_ENV, "").strip()
+    if raw == "":
+        return DEFAULT_POLL_SECONDS
+    try:
+        value = float(raw)
+    except ValueError:
+        return DEFAULT_POLL_SECONDS
+    if value <= 0:
+        return DEFAULT_POLL_SECONDS
+    return value
+
+
+def wait_expired(deploy_sha: str, wait_seconds: int, reason: str) -> Decision:
+    limit = format_wait_limit(wait_seconds)
+    subject = reason
+    prefix = "CI has not finished: "
+    if subject.startswith(prefix):
+        subject = subject[len(prefix) :]
+    subject = subject.rstrip(".") or "CI"
+    return blocked(deploy_sha, f"CI did not finish within {limit}: {subject}.")
+
+
+def await_explicit_publish(
+    *,
+    event_name: str,
+    deploy_sha: str,
+    ref_name: str,
+    load: Callable[
+        [],
+        tuple[
+            list[dict[str, Any]],
+            list[dict[str, Any]],
+            list[tuple[str, list[dict[str, Any]], list[dict[str, Any]]]],
+        ],
+    ],
+    wait_seconds: int,
+    poll_seconds: float,
+    sleep: Callable[[float], None],
+    monotonic: Callable[[], float],
+) -> Decision:
+    """Wait only while required CI is still running.
+
+    A failed, skipped, missing, or successful read returns immediately.
+    The clock must move forward during sleep; a stuck clock refuses.
+    """
+
+    started = monotonic() if wait_seconds > 0 else 0.0
+    deadline = started + wait_seconds
+    while True:
+        runs, checks, evidence = load()
+        state, reason = gate_state(runs, checks, evidence)
+        decision = evaluate(
+            event_name=event_name,
+            deploy_sha=deploy_sha,
+            tip_sha=None,
+            ref_name=ref_name,
+            runs=runs,
+            checks=checks,
+            pull_request_evidence=evidence,
+        )
+        if state != "pending" or wait_seconds <= 0:
+            return decision
+        now = monotonic()
+        remaining = deadline - now
+        if remaining <= 0:
+            return wait_expired(deploy_sha, wait_seconds, reason)
+        remaining_label = format_wait_limit(max(1, int(remaining)))
+        print(
+            f"CI is still running ({remaining_label} left). {reason}",
+            flush=True,
+        )
+        sleep(min(poll_seconds, remaining))
+        if monotonic() <= now:
+            return wait_expired(deploy_sha, wait_seconds, reason)
 
 
 def pr_number_from_message(message: str) -> int | None:
@@ -383,7 +499,52 @@ def effective_event_name(environ: dict[str, str]) -> str:
     return environ.get("GITHUB_EVENT_NAME", "")
 
 
-def decide_from_github(client: GitHubClient, environ: dict[str, str]) -> Decision:
+def load_publish_evidence(
+    client: GitHubClient,
+    repository: str,
+    deploy_sha: str,
+    event: dict[str, Any],
+) -> tuple[
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+    list[tuple[str, list[dict[str, Any]], list[dict[str, Any]]]],
+]:
+    repo = quote_path(repository)
+    runs = merge_run(workflow_runs(client, repository, deploy_sha), event_workflow_run(event))
+    checks = enrich_failed_jobs(
+        client,
+        repository,
+        runs,
+        check_runs(client, repository, deploy_sha),
+    )
+    state, _reason = judgment(runs, checks)
+    evidence: list[tuple[str, list[dict[str, Any]], list[dict[str, Any]]]] = []
+    if state == "missing":
+        commit = client.get(f"repos/{repo}/commits/{quote_ref(deploy_sha)}")
+        message = ""
+        if isinstance(commit, dict):
+            message = str((commit.get("commit") or {}).get("message") or "")
+        for head in ordered_head_shas(
+            associated_pulls(client, repository, deploy_sha, message), deploy_sha
+        ):
+            pr_runs = workflow_runs(client, repository, head)
+            pr_checks = enrich_failed_jobs(
+                client,
+                repository,
+                pr_runs,
+                check_runs(client, repository, head),
+            )
+            evidence.append((head, pr_runs, pr_checks))
+    return runs, checks, evidence
+
+
+def decide_from_github(
+    client: GitHubClient,
+    environ: dict[str, str],
+    *,
+    sleep: Callable[[float], None] | None = None,
+    monotonic: Callable[[], float] | None = None,
+) -> Decision:
     repository = environ.get("GITHUB_REPOSITORY", "")
     event_name = effective_event_name(environ)
     ref_name = environ.get("GITHUB_REF_NAME", "")
@@ -418,39 +579,32 @@ def decide_from_github(client: GitHubClient, environ: dict[str, str]) -> Decisio
             pull_request_evidence=[],
         )
 
-    repo = quote_path(repository)
-    runs = merge_run(workflow_runs(client, repository, deploy_sha), event_workflow_run(event))
-    checks = enrich_failed_jobs(
-        client,
-        repository,
-        runs,
-        check_runs(client, repository, deploy_sha),
-    )
-    state, _reason = judgment(runs, checks)
-    evidence: list[tuple[str, list[dict[str, Any]], list[dict[str, Any]]]] = []
-    if state == "missing":
-        commit = client.get(f"repos/{repo}/commits/{quote_ref(deploy_sha)}")
-        message = ""
-        if isinstance(commit, dict):
-            message = str((commit.get("commit") or {}).get("message") or "")
-        for head in ordered_head_shas(associated_pulls(client, repository, deploy_sha, message), deploy_sha):
-            pr_runs = workflow_runs(client, repository, head)
-            pr_checks = enrich_failed_jobs(
-                client,
-                repository,
-                pr_runs,
-                check_runs(client, repository, head),
-            )
-            evidence.append((head, pr_runs, pr_checks))
+    wait_seconds = parse_wait_seconds(environ)
+    if wait_seconds is None:
+        return blocked(
+            deploy_sha,
+            f"{PUBLISH_WAIT_ENV} is not a whole number of seconds, so the check gate did not wait.",
+        )
 
-    return evaluate(
+    sleeper = time.sleep if sleep is None else sleep
+    clock = time.monotonic if monotonic is None else monotonic
+
+    def load() -> tuple[
+        list[dict[str, Any]],
+        list[dict[str, Any]],
+        list[tuple[str, list[dict[str, Any]], list[dict[str, Any]]]],
+    ]:
+        return load_publish_evidence(client, repository, deploy_sha, event)
+
+    return await_explicit_publish(
         event_name=event_name,
         deploy_sha=deploy_sha,
-        tip_sha=None,
         ref_name=ref_name,
-        runs=runs,
-        checks=checks,
-        pull_request_evidence=evidence,
+        load=load,
+        wait_seconds=wait_seconds,
+        poll_seconds=parse_poll_seconds(environ),
+        sleep=sleeper,
+        monotonic=clock,
     )
 
 
@@ -472,10 +626,16 @@ def write_outputs(decision: Decision) -> None:
         handle.write("\n".join(lines) + "\n")
 
 
-def decide_or_refuse(client: GitHubClient, environ: dict[str, str]) -> Decision:
+def decide_or_refuse(
+    client: GitHubClient,
+    environ: dict[str, str],
+    *,
+    sleep: Callable[[float], None] | None = None,
+    monotonic: Callable[[], float] | None = None,
+) -> Decision:
     github_sha = environ.get("GITHUB_SHA", "")
     try:
-        return decide_from_github(client, environ)
+        return decide_from_github(client, environ, sleep=sleep, monotonic=monotonic)
     except (GitHubApiError, RuntimeError, OSError, json.JSONDecodeError) as error:
         return blocked(
             github_sha,
