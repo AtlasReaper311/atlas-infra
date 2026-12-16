@@ -25,6 +25,19 @@ did and did not fix.
 | Daily digest synthesis | `atlas-daily-digest` | `llama3.1:8b` | Not evaluated. `atlas-infra/policy/model-promotion-coverage.json` tracks this as `daily-digest-synthesis` with action "Add eval case." Lower stakes than Ramone RAG generation or postmortem drafting since the digest is a once-a-day summary rather than an interactive or investigative surface, but it is the same banned model and the gap is real. |
 | `ollama-rag-kit` generation model | `ollama-rag-kit` | see "Ramone RAG generation" above | Historical pointer retained so a stale link to this line does not resolve to nothing. The earlier `qwen3:14b` promotion remains valid historical evidence and is not superseded. |
 
+## Per-route registry
+
+`policy/ramone-route-registry.json` lists each Ramone route with its served model,
+any advertised alias, its promotion evidence and its embedding space. See
+`docs/ramone-route-registry.md`. The table above stays the per-capability default.
+Where the two differ, the registry's row shows the route-level state, and live
+evidence still wins over both.
+
+Three routes have no promotion record and are marked unpromoted there: the Ramone
+live chat routes, the Watch concierge, and the private planning loop. The Hermes voice
+proxy advertises the name `llama3.1:8b` while serving `qwen3.5-mtp`, so seeing that
+name in Home Assistant does not by itself mean the banned model is on the voice path.
+
 ## Banned or restricted models
 
 | Model | Restriction | Evidence |

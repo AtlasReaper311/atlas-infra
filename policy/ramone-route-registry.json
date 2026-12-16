@@ -1,0 +1,373 @@
+{
+  "schema_version": "atlas-ramone-route-registry/v1",
+  "owner": "AtlasReaper311/atlas-infra",
+  "lifecycle": "source-declared",
+  "evidence_states": [
+    "source-tested",
+    "installed",
+    "live-verified",
+    "owner-confirmed",
+    "unknown"
+  ],
+  "banned_for_interactive": [
+    "llama3.1:8b"
+  ],
+  "eval_run_policy": {
+    "state": "new-runs-owner-gated",
+    "reported_by": "owner",
+    "reported_on": "2026-12-16",
+    "note": "Eval runs were turned off because they froze the host. A route can cite an existing promotion record, but a new run needs the owner to choose the time."
+  },
+  "proposed_capabilities": [
+    {
+      "id": "ramone-private-planning",
+      "title": "Private planning loop",
+      "reason": "The ramone-agent planner has a named default and a code-level ban but no coverage row."
+    },
+    {
+      "id": "watch-concierge",
+      "title": "Watch film concierge",
+      "reason": "A three-model comparison exists in atlas-watch docs but the capability has no coverage row or promotion record."
+    }
+  ],
+  "embedding_spaces": [
+    {
+      "id": "bge-base-en-v1-5-workers-ai",
+      "model": "@cf/baai/bge-base-en-v1.5",
+      "provider": "workers-ai",
+      "dimensions": 768,
+      "used_by": [
+        "atlas-watch title embeddings"
+      ],
+      "distinct_from": [
+        "nomic-embed-text-ollama"
+      ],
+      "source": "atlas-watch src/title-embeddings.ts EMBEDDING_MODEL and EMBEDDING_DIMENSIONS"
+    },
+    {
+      "id": "nomic-embed-text-ollama",
+      "model": "nomic-embed-text",
+      "provider": "ollama",
+      "dimensions": 768,
+      "used_by": [
+        "atlas-corpus documents",
+        "ramone-memory session summaries",
+        "ollama-rag-kit"
+      ],
+      "distinct_from": [
+        "bge-base-en-v1-5-workers-ai"
+      ],
+      "source": "atlas-infra docs/model-policy.md and atlas-watch docs/RAMONE-CONCIERGE.md"
+    }
+  ],
+  "routes": [
+    {
+      "id": "corpus-retrieval",
+      "surface": "atlas-website-estate",
+      "scope": "public",
+      "adapter": "atlas-corpus /ask",
+      "capability": "corpus-retrieval",
+      "interactive": true,
+      "served_model": {
+        "name": null,
+        "advertised_alias": null,
+        "source": "atlas-infra docs/model-policy.md: check atlas-corpus app/config.py and the live .env, not the table"
+      },
+      "promotion": "promoted",
+      "eval_run_state": "ran",
+      "promotion_record_paths": [
+        "promotions/records/corpus-retrieval/qwen3-14b.json"
+      ],
+      "deployment_evidence": {
+        "state": "unknown",
+        "receipt_id": null,
+        "note": "Live model not read. Coverage policy already flags the live versus promoted mismatch as unresolved."
+      },
+      "memory_scope": "none",
+      "private_loop_reachable": false,
+      "embedding_space": "nomic-embed-text-ollama",
+      "notes": [
+        "Retrieval only feeds the public estate answer. Synthesis degrades to BM25 excerpts if Ollama is unreachable."
+      ]
+    },
+    {
+      "id": "daily-digest-synthesis",
+      "surface": "private-digest",
+      "scope": "private",
+      "adapter": "atlas-daily-digest",
+      "capability": "daily-digest-synthesis",
+      "interactive": false,
+      "served_model": {
+        "name": "llama3.1:8b",
+        "advertised_alias": null,
+        "source": "atlas-infra docs/model-policy.md"
+      },
+      "promotion": "not-evaluated",
+      "eval_run_state": "unknown",
+      "promotion_record_paths": [],
+      "deployment_evidence": {
+        "state": "unknown",
+        "receipt_id": null,
+        "note": "Live model not read."
+      },
+      "memory_scope": "none",
+      "private_loop_reachable": false,
+      "embedding_space": null,
+      "notes": [
+        "Coverage policy action is Add eval case.",
+        "Not an interactive route, so the interactive ban does not apply, but no eval supports it."
+      ]
+    },
+    {
+      "id": "discord-sms-chat",
+      "surface": "discord-sms",
+      "scope": "private",
+      "adapter": "hermes-messaging",
+      "capability": "ramone-live-chat",
+      "interactive": true,
+      "served_model": {
+        "name": "qwen3.5-mtp",
+        "advertised_alias": null,
+        "source": "atlas-owui-tools contracts/ramone-routing-policy.json (Hermes-backed llama.cpp route, readiness probe accepted qwen3.5-mtp)"
+      },
+      "promotion": "unpromoted",
+      "eval_run_state": "not-run-owner-gated",
+      "promotion_record_paths": [],
+      "deployment_evidence": {
+        "state": "unknown",
+        "receipt_id": null,
+        "note": "Shares the Hermes main route. Not separately observed."
+      },
+      "memory_scope": "shared",
+      "private_loop_reachable": false,
+      "embedding_space": null,
+      "notes": [
+        "Channel uses the Hermes route, so it follows that route's model; this is inferred from the routing contract, not read per channel."
+      ]
+    },
+    {
+      "id": "email-chat",
+      "surface": "email",
+      "scope": "private",
+      "adapter": "hermes-email",
+      "capability": "ramone-live-chat",
+      "interactive": true,
+      "served_model": {
+        "name": "qwen3.5-mtp",
+        "advertised_alias": null,
+        "source": "atlas-owui-tools contracts/ramone-routing-policy.json (Hermes-backed llama.cpp route, readiness probe accepted qwen3.5-mtp)"
+      },
+      "promotion": "unpromoted",
+      "eval_run_state": "not-run-owner-gated",
+      "promotion_record_paths": [],
+      "deployment_evidence": {
+        "state": "unknown",
+        "receipt_id": null,
+        "note": "Shares the Hermes main route. Not separately observed."
+      },
+      "memory_scope": "shared",
+      "private_loop_reachable": false,
+      "embedding_space": null,
+      "notes": [
+        "Inferred from the routing contract, not read per channel."
+      ]
+    },
+    {
+      "id": "hermes-voice-chat",
+      "surface": "hermes-voice",
+      "scope": "private",
+      "adapter": "hermes-voice-proxy",
+      "capability": "ramone-live-chat",
+      "interactive": true,
+      "served_model": {
+        "name": "qwen3.5-mtp",
+        "advertised_alias": "llama3.1:8b",
+        "source": "atlas-watch docs/RAMONE-CONCIERGE.md: the proxy advertises llama3.1:8b and maps it onto qwen3.5-mtp"
+      },
+      "promotion": "unpromoted",
+      "eval_run_state": "not-run-owner-gated",
+      "promotion_record_paths": [],
+      "deployment_evidence": {
+        "state": "unknown",
+        "receipt_id": null,
+        "note": "Alias mapping was read from a 2026 investigation document, not from the running proxy."
+      },
+      "memory_scope": "shared",
+      "private_loop_reachable": false,
+      "embedding_space": null,
+      "notes": [
+        "The advertised name llama3.1:8b is an alias. The banned model is not on this path if the mapping still holds.",
+        "ramone-voice/ramone-voice-assistant.md still names llama3.1:8b as the voice model and predates the Hermes switch."
+      ]
+    },
+    {
+      "id": "openwebui-planning-loop",
+      "surface": "openwebui-text",
+      "scope": "private",
+      "adapter": "ramone-agent",
+      "capability": "ramone-private-planning",
+      "interactive": true,
+      "served_model": {
+        "name": "qwen2.5:32b",
+        "advertised_alias": null,
+        "source": "atlas-owui-tools ramone-agent/README.md (PLANNER_MODEL default; llama3.1:8b blocked in code)"
+      },
+      "promotion": "unpromoted",
+      "eval_run_state": "not-run-owner-gated",
+      "promotion_record_paths": [],
+      "deployment_evidence": {
+        "state": "unknown",
+        "receipt_id": null,
+        "note": "Valve value not read."
+      },
+      "memory_scope": "private",
+      "private_loop_reachable": false,
+      "embedding_space": null,
+      "notes": [
+        "This is the private planning loop. No public route may call it; ramone-edge tests enforce that."
+      ]
+    },
+    {
+      "id": "openwebui-text-chat",
+      "surface": "openwebui-text",
+      "scope": "private",
+      "adapter": "ramone_hermes",
+      "capability": "ramone-live-chat",
+      "interactive": true,
+      "served_model": {
+        "name": "qwen3.5-mtp",
+        "advertised_alias": null,
+        "source": "atlas-owui-tools contracts/ramone-routing-policy.json (Hermes-backed llama.cpp route, readiness probe accepted qwen3.5-mtp)"
+      },
+      "promotion": "unpromoted",
+      "eval_run_state": "not-run-owner-gated",
+      "promotion_record_paths": [],
+      "deployment_evidence": {
+        "state": "unknown",
+        "receipt_id": null,
+        "note": "Routing contract records a past live switch. Current state not read."
+      },
+      "memory_scope": "shared",
+      "private_loop_reachable": false,
+      "embedding_space": null,
+      "notes": [
+        "Coverage policy action is Run baseline and prepare promotion evidence. Three eval cases exist and no promotion record does."
+      ]
+    },
+    {
+      "id": "postmortem-drafting",
+      "surface": "private-postmortem",
+      "scope": "private",
+      "adapter": "atlas-postmortem",
+      "capability": "postmortem-drafting",
+      "interactive": false,
+      "served_model": {
+        "name": "qwen2.5:32b",
+        "advertised_alias": null,
+        "source": "atlas-postmortem src/atlas_postmortem/config.py per coverage policy"
+      },
+      "promotion": "promoted",
+      "eval_run_state": "ran",
+      "promotion_record_paths": [
+        "promotions/records/postmortem-drafting/qwen2.5-32b.json"
+      ],
+      "deployment_evidence": {
+        "state": "unknown",
+        "receipt_id": null,
+        "note": "Live model not read."
+      },
+      "memory_scope": "none",
+      "private_loop_reachable": false,
+      "embedding_space": null,
+      "notes": [
+        "Regression case for the llama3.1:8b fabrication lives in the eval harness."
+      ]
+    },
+    {
+      "id": "public-estate-ask",
+      "surface": "atlas-website-estate",
+      "scope": "public",
+      "adapter": "ramone-edge",
+      "capability": "ramone-rag-generation",
+      "interactive": true,
+      "served_model": {
+        "name": "qwen3.5-mtp",
+        "advertised_alias": null,
+        "source": "atlas-infra docs/model-policy.md (ollama-rag-kit .env.example and app/config.py)"
+      },
+      "promotion": "promoted",
+      "eval_run_state": "ran",
+      "promotion_record_paths": [
+        "promotions/records/ramone-rag-generation/qwen3-14b.json",
+        "promotions/records/ramone-rag-generation/qwen3.5-mtp.json"
+      ],
+      "deployment_evidence": {
+        "state": "unknown",
+        "receipt_id": null,
+        "note": "The owner believes qwen3.5-mtp serves this route (2026-12-16). Not verified against the running container."
+      },
+      "memory_scope": "none",
+      "private_loop_reachable": false,
+      "embedding_space": "nomic-embed-text-ollama",
+      "notes": [
+        "Estate-only, read-only. The public edge has no memory and cannot reach the private loop."
+      ]
+    },
+    {
+      "id": "session-summarisation",
+      "surface": "ramone-memory",
+      "scope": "private",
+      "adapter": "ramone-memory",
+      "capability": "session-summarisation",
+      "interactive": false,
+      "served_model": {
+        "name": "llama3.1:8b",
+        "advertised_alias": null,
+        "source": "atlas-infra docs/model-policy.md"
+      },
+      "promotion": "not-evaluated",
+      "eval_run_state": "unknown",
+      "promotion_record_paths": [],
+      "deployment_evidence": {
+        "state": "unknown",
+        "receipt_id": null,
+        "note": "Live model not read."
+      },
+      "memory_scope": "private",
+      "private_loop_reachable": false,
+      "embedding_space": "nomic-embed-text-ollama",
+      "notes": [
+        "Summarisation only. The model policy allows this use and bans the model for interactive and evidence-sensitive work.",
+        "Coverage policy lists this as Low risk, monitor only, with no eval case."
+      ]
+    },
+    {
+      "id": "watch-concierge",
+      "surface": "watch-concierge",
+      "scope": "private",
+      "adapter": "watch-concierge service",
+      "capability": "watch-concierge",
+      "interactive": true,
+      "served_model": {
+        "name": "qwen3.5-mtp",
+        "advertised_alias": null,
+        "source": "atlas-watch docs/RAMONE-CONCIERGE.md (live model confirmed in the 2026-10-27 investigation)"
+      },
+      "promotion": "unpromoted",
+      "eval_run_state": "not-run-owner-gated",
+      "promotion_record_paths": [],
+      "deployment_evidence": {
+        "state": "unknown",
+        "receipt_id": null,
+        "note": "Owner accepted the private flagged path on 2026-10-27. Current state not read."
+      },
+      "memory_scope": "none",
+      "private_loop_reachable": false,
+      "embedding_space": "bge-base-en-v1-5-workers-ai",
+      "notes": [
+        "A three-model comparison exists in atlas-watch docs. It is not a promotion record.",
+        "Memory is disabled and the path is owner-only."
+      ]
+    }
+  ]
+}

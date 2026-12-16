@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.atlas-systems.uk/policy/v1/ramone-route-registry.schema.json",
+  "title": "Atlas Systems Ramone route registry v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "owner", "lifecycle", "evidence_states", "banned_for_interactive", "eval_run_policy", "proposed_capabilities", "embedding_spaces", "routes"],
+  "properties": {
+    "schema_version": {"const": "atlas-ramone-route-registry/v1"},
+    "owner": {"const": "AtlasReaper311/atlas-infra"},
+    "lifecycle": {"enum": ["source-declared"]},
+    "evidence_states": {"type": "array", "minItems": 5, "maxItems": 5, "uniqueItems": true, "items": {"enum": ["source-tested", "installed", "live-verified", "owner-confirmed", "unknown"]}},
+    "banned_for_interactive": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9]+(?:[._:-][a-z0-9]+)*$", "maxLength": 80}},
+    "eval_run_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "reported_by", "reported_on", "note"],
+      "properties": {
+        "state": {"enum": ["new-runs-owner-gated"]},
+        "reported_by": {"const": "owner"},
+        "reported_on": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+        "note": {"type": "string", "minLength": 1, "maxLength": 400}
+      }
+    },
+    "proposed_capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "reason"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 80},
+          "title": {"type": "string", "minLength": 1, "maxLength": 120},
+          "reason": {"type": "string", "minLength": 1, "maxLength": 400}
+        }
+      }
+    },
+    "embedding_spaces": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "model", "provider", "dimensions", "used_by", "distinct_from", "source"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 80},
+          "model": {"type": "string", "minLength": 1, "maxLength": 80},
+          "provider": {"enum": ["ollama", "workers-ai"]},
+          "dimensions": {"type": "integer", "minimum": 1},
+          "used_by": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 160}},
+          "distinct_from": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 80}},
+          "source": {"type": "string", "minLength": 1, "maxLength": 240}
+        }
+      }
+    },
+    "routes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "surface", "scope", "adapter", "capability", "interactive", "served_model", "promotion", "eval_run_state", "promotion_record_paths", "deployment_evidence", "memory_scope", "private_loop_reachable", "embedding_space", "notes"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 80},
+          "surface": {"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 80},
+          "scope": {"enum": ["public", "private"]},
+          "adapter": {"type": "string", "minLength": 1, "maxLength": 120},
+          "capability": {"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 80},
+          "interactive": {"type": "boolean"},
+          "served_model": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "advertised_alias", "source"],
+            "properties": {
+              "name": {"type": ["string", "null"], "maxLength": 80},
+              "advertised_alias": {"type": ["string", "null"], "maxLength": 80},
+              "source": {"type": "string", "minLength": 1, "maxLength": 300}
+            }
+          },
+          "promotion": {"enum": ["promoted", "unpromoted", "not-evaluated"]},
+          "eval_run_state": {"enum": ["ran", "not-run-owner-gated", "unknown"]},
+          "promotion_record_paths": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^promotions/records/[a-z0-9-]+/[a-z0-9.-]+\\.json$"}},
+          "deployment_evidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["state", "receipt_id", "note"],
+            "properties": {
+              "state": {"enum": ["source-tested", "installed", "live-verified", "owner-confirmed", "unknown"]},
+              "receipt_id": {"type": ["string", "null"], "maxLength": 120},
+              "note": {"type": "string", "minLength": 1, "maxLength": 400}
+            }
+          },
+          "memory_scope": {"enum": ["none", "private", "shared"]},
+          "private_loop_reachable": {"type": "boolean"},
+          "embedding_space": {"type": ["string", "null"], "maxLength": 80},
+          "notes": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 400}}
+        }
+      }
+    }
+  }
+}
