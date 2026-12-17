@@ -1,7 +1,7 @@
 +++
 id = "ADR-0020"
 date = 2026-12-17
-status = "proposed"
+status = "accepted"
 visibility = "public"
 repositories = ["AtlasReaper311/github-pulse", "AtlasReaper311/site-pulse", "AtlasReaper311/atlas-notify"]
 services = []
