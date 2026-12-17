@@ -194,11 +194,11 @@
       "repository": "AtlasReaper311/atlas-postmortem",
       "classification": "batch-draft",
       "capability_id": "postmortem-drafting",
-      "model": "qwen2.5:32b",
+      "model": "qwen3:14b",
       "model_source": "source",
       "endpoint": "draft command/bridge -> Ollama /api/chat",
       "runtime_evidence": [
-        "src/atlas_postmortem/config.py default ATLAS_PM_MODEL=qwen2.5:32b",
+        "src/atlas_postmortem/config.py default ATLAS_PM_MODEL=qwen3:14b",
         "src/atlas_postmortem/ollama.py calls /api/chat"
       ],
       "notes": [
