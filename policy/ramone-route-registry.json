@@ -262,13 +262,14 @@
       "capability": "postmortem-drafting",
       "interactive": false,
       "served_model": {
-        "name": "qwen2.5:32b",
+        "name": "qwen3:14b",
         "advertised_alias": null,
         "source": "atlas-postmortem src/atlas_postmortem/config.py per coverage policy"
       },
       "promotion": "promoted",
       "eval_run_state": "ran",
       "promotion_record_paths": [
+        "promotions/records/postmortem-drafting/qwen3-14b.json",
         "promotions/records/postmortem-drafting/qwen2.5-32b.json"
       ],
       "deployment_evidence": {

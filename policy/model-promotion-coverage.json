@@ -53,7 +53,7 @@
       "source": "AtlasReaper311/atlas-postmortem",
       "risk": "Medium",
       "action_needed": "No action",
-      "next_step": "Monitor for drift between ATLAS_PM_MODEL and the approved qwen2.5:32b promotion record.",
+      "next_step": "Monitor for drift between ATLAS_PM_MODEL and the approved qwen3:14b promotion record. The installed service on SPECULAR-CORE still needs its reinstall before the source default is live.",
       "live_model_sources": [
         {
           "repository": "atlas-postmortem",
@@ -70,13 +70,15 @@
         "cases/postmortem-inc-20260713-104620.toml"
       ],
       "promotion_record_paths": [
+        "promotions/records/postmortem-drafting/qwen3-14b.json",
         "promotions/records/postmortem-drafting/qwen2.5-32b.json"
       ],
       "notes": [
         "The eval case explicitly pins the llama3.1:8b AtlasModel fabrication regression.",
-        "The current GitHub source can locate the qwen2.5:32b promotion record; older local checkouts may not have the promotions directory.",
+        "The current GitHub source can locate the qwen3:14b and qwen2.5:32b promotion records; older local checkouts may not have the promotions directory.",
+        "qwen3:14b was approved for this capability on 2026-12-17 (candidate run 50029908126, 7/7, think=false, temperature 0, suite 03ea251) after the postmortem scorer began checking answers after atlas-postmortem's own dash cleanup. The source default changed in atlas-postmortem#19. This is source and promotion evidence, not proof of the installed runtime. The qwen2.5:32b record is retained and not superseded.",
         "atlas-eval-harness cases/postmortem-diff-noise-distraction.toml and cases/postmortem-genuine-unknown-cause.toml were added 2026-09-14, proactive coverage rather than a regression pin. Not yet reflected in eval_case_paths here.",
-        "qwen3:14b was run against the full postmortem-drafting group on 2026-09-15 (run 20260915T055347.275443Z) as an informal fast-vs-promoted comparison. It passed 5/7. No formal promotion-prepare/promotion-approve cycle was run for it in this capability; the existing qwen2.5-32b record stands as the only formal promotion on file."
+        "qwen3:14b was run against the full postmortem-drafting group on 2026-09-15 (run 20260915T055347.275443Z) as an informal fast-vs-promoted comparison. It passed 5/7. That run was informal. The formal cycle came later, on 2026-12-17: see the qwen3:14b record above."
       ]
     },
     {
