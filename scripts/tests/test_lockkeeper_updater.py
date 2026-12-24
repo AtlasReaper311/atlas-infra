@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -20,6 +22,12 @@ ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.g
 def sh(cwd: Path, *args: str) -> str:
     out = subprocess.run(["git", *ID, *args], cwd=cwd, capture_output=True, text=True, check=True)  # noqa: S603,S607
     return out.stdout.strip()
+
+
+def _make_writable_and_retry(func, path, _exc):
+    # Git marks object files read-only; on Windows deleting them needs the flag cleared first.
+    os.chmod(path, stat.S_IWRITE)
+    func(path)
 
 
 class Sim:
@@ -46,7 +54,7 @@ class Sim:
 
 class Base(unittest.TestCase):
     def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.tmp.cleanup)
         t = Path(self.tmp.name)
         self.origin, self.house, self.other, self.state = t / "origin.git", t / "house", t / "other", t / "state"
@@ -171,7 +179,7 @@ class UpdateTests(Base):
         self.assertIn("not on main", self.run_updater())
 
     def test_fetch_failure_changes_nothing(self) -> None:
-        shutil.rmtree(self.origin)
+        shutil.rmtree(self.origin, onexc=_make_writable_and_retry)
         before = self.head()
         self.assertEqual(self.run_updater(), "could not fetch origin main; nothing changed")
         self.assertEqual((self.head(), self.sim.restarts, self.log()), (before, 0, []))
@@ -193,7 +201,7 @@ class PrecheckTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         cls.repo = Path(cls.tmp.name) / "repo"
         (cls.repo / "scripts" / "tests").mkdir(parents=True)
         shutil.copytree(ROOT / "scripts" / "lockkeeper", cls.repo / "scripts" / "lockkeeper", ignore=shutil.ignore_patterns("__pycache__"))
