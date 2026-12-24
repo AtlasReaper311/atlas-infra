@@ -1,8 +1,19 @@
 name: Refresh Corpus
 
+# The corpus reads only these files from this repository (atlas-corpus app/config.py defaults:
+# README.md for a public-classified repo, EXTRA_FILES docs/decisions.md, ADR_PREFIX docs/adrs,
+# PUBLIC_CLASSIFICATION_FILE policy/public-repository-classifications.json). Each refresh
+# re-embeds the whole corpus (about 45 s of CPU on SPECULAR-CORE), so other changes must not
+# trigger it. Run it by hand with workflow_dispatch after changing the corpus settings.
 on:
   push:
     branches: [main]
+    paths:
+      - README.md
+      - docs/decisions.md
+      - docs/adrs/**
+      - policy/public-repository-classifications.json
+      - .github/workflows/refresh-corpus.yml
   workflow_dispatch:
 
 permissions:
