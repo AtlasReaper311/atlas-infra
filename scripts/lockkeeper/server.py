@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Serve the Lockkeeper studio view. GET only, no write route, no secrets served.
+
+Bind it to the Tailscale address on SPECULAR-CORE, for example:
+    python3 scripts/lockkeeper/server.py --host 100.x.y.z --port 8787
+The default host is 127.0.0.1. Binding 0.0.0.0 is refused unless --allow-any-interface is given.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Callable
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from lockkeeper.spine import build_canal  # noqa: E402
+
+STATIC = Path(__file__).resolve().parent / "static"
+CACHE_SECONDS = 30
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",
+}
+
+
+def make_handler(provider: Callable[[], dict[str, Any]]) -> type[BaseHTTPRequestHandler]:
+    cache: dict[str, Any] = {"at": 0.0, "body": None}
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "lockkeeper"
+
+        def _send(self, status: int, body: bytes, content_type: str) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            for key, value in SECURITY_HEADERS.items():
+                self.send_header(key, value)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:  # noqa: N802
+            path = self.path.split("?", 1)[0]
+            if path in {"/", "/index.html"}:
+                self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
+            elif path == "/api/canal":
+                now = time.monotonic()
+                if cache["body"] is None or now - cache["at"] > CACHE_SECONDS:
+                    cache["body"] = json.dumps(provider()).encode("utf-8")
+                    cache["at"] = now
+                self._send(200, cache["body"], "application/json")
+            else:
+                self._send(404, b"not found", "text/plain; charset=utf-8")
+
+        def _refuse(self) -> None:
+            self._send(405, b"read only", "text/plain; charset=utf-8")
+
+        do_POST = do_PUT = do_PATCH = do_DELETE = _refuse  # noqa: N815
+
+        def log_message(self, *_: Any) -> None:
+            return
+
+    return Handler
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8787)
+    parser.add_argument("--allow-any-interface", action="store_true")
+    args = parser.parse_args(argv)
+    if args.host in {"0.0.0.0", "::"} and not args.allow_any_interface:
+        print("refusing to bind every interface; use the Tailscale address", file=sys.stderr)
+        return 2
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(build_canal))
+    print(f"lockkeeper studio view on http://{args.host}:{args.port} (read only)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
