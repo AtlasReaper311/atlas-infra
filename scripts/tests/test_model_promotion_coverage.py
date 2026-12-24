@@ -49,7 +49,7 @@ class ModelPromotionCoverageTests(unittest.TestCase):
         self.assertEqual("AtlasReaper311", config["owner"])
         self.assertEqual(2, config["project_number"])
         self.assertEqual("atlas-eval-harness", config["eval_harness_repository"])
-        self.assertEqual(6, len(config["capabilities"]))
+        self.assertEqual(7, len(config["capabilities"]))
 
     def test_build_rows_marks_missing_promotion_record_honestly(self):
         config = self.load_config()
