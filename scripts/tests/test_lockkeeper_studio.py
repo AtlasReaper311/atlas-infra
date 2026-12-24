@@ -406,3 +406,14 @@ class CrewAndPageTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NotesLinkTests(unittest.TestCase):
+    def test_notes_link_is_a_plain_link_for_safe_addresses_only(self):
+        from lockkeeper import server
+
+        self.assertIn('href="http://100.64.0.1:8788/"', server.notes_link("http://100.64.0.1:8788/"))
+        for bad in ("", "javascript:alert(1)", 'http://x/"><script>', "http://x y"):
+            self.assertEqual(server.notes_link(bad), "")
+        text = (server.STATIC / "index.html").read_text(encoding="utf-8")
+        self.assertEqual(text.count("<!--NOTES-LINK-->"), 1)
