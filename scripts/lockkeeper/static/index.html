@@ -80,18 +80,19 @@ function defs(){const g=(id,a,b)=>`<linearGradient id="${id}" x1="0" y1="0" x2="
 
 /* ============ data ============ */
 const AREAC={web:"#7fb8ff",ramone:"#f5a623",estate:"#4ad8c0",watch:"#c79bff",night:"#9aa3b5"};
+let alarm="fog";
 const REPO_AREA={"atlas-systems":"web","atlas-article-gen":"web","atlas-scheduler":"web","atlas-twin":"web","ramone-voice":"ramone","ramone-neural-core":"ramone","ramone-memory":"ramone","ramone-uptime-witness":"ramone","atlas-watch":"watch"};
 const areaOf=r=>REPO_AREA[r]||"estate";
 const ROOMS=[
  {id:"workshop",name:"WORKSHOP",acc:"#f5a623"},{id:"testing",name:"TESTING BENCH",acc:"#7fb8ff"},{id:"office",name:"ATLAS'S OFFICE",acc:"#4ade80"},{id:"break",name:"BREAK ROOM",acc:"#9aa3b5"},
- {id:"ramone",name:"ALARM ROOM",acc:"#f5a623"},{id:"night",name:"NIGHT DESK",acc:"#ffd37a"},{id:"report",name:"REPORTER'S CORNER",acc:"#d9a7ff"},{id:"dock",name:"LOADING DOCK",acc:"#4ad8c0"}];
+ {id:"ramone",name:"RAMONE'S ROOM",acc:"#f5a623"},{id:"night",name:"NIGHT DESK",acc:"#ffd37a"},{id:"report",name:"REPORTER'S CORNER",acc:"#d9a7ff"},{id:"dock",name:"LOADING DOCK",acc:"#4ad8c0"}];
 const CREW=[
  {id:"coreb",name:"Claude on your PC",job:"A Claude session on your PC",kind:"coder",home:"workshop",hx:58,src:"reader",why:"Each Claude Code session on your PC keeps a small status file. The reader on the PC copies only busy or idle and the repo folder name. It never copies what is typed, session names, file paths or file contents."},
  {id:"coreb2",name:"Second Claude on your PC",job:"Another Claude session on your PC",kind:"coder2",home:"workshop",hx:104,src:"reader",why:"Same feed as Claude on your PC. One worker per live session, up to four."},
  {id:"bumper",name:"Bumper",job:"Brings routine updates (Dependabot)",kind:"bumper",home:"workshop",hx:222,src:"real",why:"Open Dependabot pull requests and routine version bumps, read from GitHub."},
  {id:"cloudb",name:"Claude in the cloud",job:"A Claude thread in the cloud",kind:"cloud",home:"workshop",hx:0,src:"guess",why:"Cloud threads cannot be seen live, so this one only sleeps in the window. It is drawn dashed so it is never mistaken for a live signal."},
  {id:"sparks",name:"Sparks",job:"Runs the automatic checks",kind:"sparks",home:"testing",hx:112,src:"real",why:"GitHub's automatic checks (running, passed, failed, or waiting for you to approve them), read from GitHub."},
- {id:"ramone",name:"House alarm",job:"Watches the estate and posts alerts to Discord",kind:"ramone",home:"ramone",hx:170,src:"real",why:"The estate status, alerts and failed-jobs list from atlas-notify. It shows alerts only. It is not Ramone: Ramone is your separate assistant and does not live in the house."},
+ {id:"ramone",name:"Ramone",job:"Your assistant. Looks at the house alarm",kind:"ramone",home:"ramone",hx:170,src:"reader",why:"Only signals that really exist: whether Ramone is running, whether Gaming Mode is on (a marker file on your PC), and busy or idle if Core supplies it. Never what he says or who he talks to. The lamp beside him is the House alarm, which reads the estate status and failed-jobs list from atlas-notify."},
  {id:"clock",name:"Tick",job:"Runs the scheduled jobs on your PC",kind:"tick",home:"night",hx:168,src:"reader",why:"The reader on the PC lists which scheduled jobs are running or failed. Job names come from a short friendly list. Any other job shows as \"a private job\"."},
  {id:"quill",name:"Quill",job:"Writes the canal report",kind:"quill",home:"report",hx:80,src:"reader",why:"The Reporter. It is not scheduled yet, so Quill rests until it is switched on."}];
 const CID=Object.fromEntries(CREW.map(c=>[c.id,c]));
@@ -137,15 +138,18 @@ function crewFrom(m){const d={},fog=[],src=m.sources||{},pl=n=>n+" "+(n===1?"cha
   if(ap)d.sparks=["is waiting for you to approve checks on "+pl(ap),"ask"];else if(pend)d.sparks=["is testing "+pl(pend),"work"];
   if(rt)d.bumper=["is carrying "+rt+" routine "+(rt===1?"update":"updates"),"work"];}
  const wk=(m.weather||{}).kind,dr=m.drawer||{},ents=dr.entries||[];
- if(wk==="fog"&&dr.state==="fog")fog.push("ramone");
- else if(wk==="storm")d.ramone=["is watching an alert","work"];
- else if(ents.length)d.ramone=["is holding "+ents.length+" failed "+(ents.length===1?"job":"jobs"),"work"];
- else d.ramone=["is watching. All quiet","post"];
+ alarm=wk==="fog"&&dr.state==="fog"?"fog":wk==="storm"?"an alert is active":ents.length?ents.length+" failed "+(ents.length===1?"job is":"jobs are")+" in the drawer":"all quiet";
  const cw=m.crew||{};crewOn=!!cw.available;crewReason=cw.reason||"not_configured";
  if(crewOn){const ss=cw.sessions||[];["coreb","coreb2"].forEach((id,i)=>{const s=ss[i];if(s)d[id]=[(s.state==="busy"?"is busy in ":"is idle in ")+(s.repo||"a repo"),s.state==="busy"?"work":"idle"];});
   const j=cw.jobs||{};if(!j.known)fog.push("clock");else if((j.running||[]).length)d.clock=["is running "+j.running[0],"work"];
-  if(cw.reporter&&cw.reporter.state==="running")d.quill=["is writing the canal report","work"];}
- else fog.push("coreb","coreb2","clock","quill","cloudb");
+  if(cw.reporter&&cw.reporter.state==="running")d.quill=["is writing the canal report","work"];
+  const ra=cw.ramone||{};
+  if(ra.gaming===true)d.ramone=["is in Gaming Mode, keeping quiet","post"];
+  else if(ra.running===false)d.ramone=["is not running","off"];
+  else if(ra.running===true&&ra.state==="busy")d.ramone=["is busy","work"];
+  else if(ra.running===true)d.ramone=["is running and listening"+(ra.state==="idle"?"":" (activity not known)"),"post"];
+  else fog.push("ramone");}
+ else fog.push("coreb","coreb2","clock","quill","cloudb","ramone");
  return {d,fog};}
 function setFrom(m){MD=m;crates=cratesFrom(m);const c=crewFrom(m);duty=c.d;fogIds=c.fog;}
 const FOGMODEL=()=>({generated_at:new Date().toISOString(),read_at:"--:--",weather:{kind:"fog",label:"fog"},boats:[],drawer:{state:"fog",read_at:"--:--",entries:[]},events:[],deploys:[],incidents:[],models:[],crew:{available:false,reason:"not_configured"},sources:{pull_requests:"fog: the server could not be reached"},problems:[],not_connected:["The server could not be reached."]});
@@ -219,6 +223,8 @@ function furniture(id){let s="";
  if(id==="ramone"){
   s+=rc(28,58,58,100,"#2e2018",4)+[0,1,2,3].map(k=>rc(32,64+k*24,50,3,"#4a3322",0,0)+[0,1,2,3,4,5].map(j=>rc(34+j*8,70+k*24-((j*7+k)%3)*4,6,20+((j*7+k)%3)*4-2,["#e24b4a","#f5a623","#7fb8ff","#4ade80","#d9a7ff","#e8e8e0"][(j+k)%6],1,0)).join("")).join("");
   s+=windowSky(188,62,56,52,true);
+  {const lit=alarm!=="fog"&&alarm!=="all quiet",lc=alarm==="fog"?"#6b6f78":lit?"#ff6b5a":"#7fe3c2";
+   s+=rc(214,146,30,5,"#3b2a1c",1.5)+rc(226,128,6,18,"#3b2a1c",1)+`<path d="M215,128 Q229,108 243,128Z" fill="${lc}" stroke="#2a1b10" stroke-width="1.5" ${lit?'class="pulse"':""}/>`+tx(229,170,"House alarm",9.5,"#e8e8e0","middle");}
   s+=rc(100,92,52,30,"#2a2f3b",5)+ci(118,107,8,"#10141e",0)+ci(138,107,8,"#10141e",0)+[0,1].map(k=>`<path d="M${156+k*7},${100-k*2} q6,7 0,14" fill="none" stroke="#f5a623" stroke-width="2" stroke-linecap="round" class="flick" opacity="${.9-k*.3}"/>`).join("");
   s+=el(128,206,70,12,"#6b3a1f",0,'opacity=".6"')+rc(96,150,68,44,"#8a4a2a",14)+rc(90,164,16,36,"#9a5a34",8)+rc(154,164,16,36,"#9a5a34",8)+rc(104,174,52,22,"#a8663c",6,0);
   s+=ln(214,150,214,126,"#3b2a1c",2)+rc(204,126,20,22,"#f5a623",4)+rc(207,130,14,14,"#ffd37a",2,0)+lampGlow(214,138,70,60,"glA",.9);}
@@ -395,7 +401,7 @@ function roomState(id,plan,counts){const inRoom=CREW.filter(c=>plan[c.id].room==
   return[f?"#e24b4a":work.length?"#f5a623":"#6b7487",f?"stuck":work.length?"working":"quiet",l,(f||d)?`${f?f+" stuck":""}${f&&d?", ":""}${d?d+(d===1?" draft":" drafts"):""}`:""];}
  if(id==="testing"){const n=counts.testing||0;const sp=plan.sparks;return[work.length?"#f5a623":"#6b7487",work.length?"working":"quiet",sp.fog?"I cannot see GitHub right now.":work[0]?"Sparks: "+sp.line.replace(/^is /,""):"Nobody testing now.",n?`${n} on the bench`:""];}
  const c=CREW.find(x=>x.home===id),p=plan[c.id];
- if(p.fog)return["#aaa9a0","cannot see",id==="ramone"?"Can't see the estate status.":crewShort()];
+ if(p.fog)return["#aaa9a0","cannot see",crewShort()];
  if(meeting)return["#6b7487","quiet",`${c.name} is at the meeting.`];
  if(id==="report")return["#6b7487","quiet",p.st==="work"?"Quill: writing the canal report":"Quill is off duty. No report is scheduled."];
  if(id==="night")return[p.st==="work"?"#f5a623":"#6b7487",p.st==="work"?"working":"quiet",p.st==="work"?"Tick: "+p.line.replace(/^is /,""):"No scheduled job is running."];
@@ -466,7 +472,7 @@ function pickRoom(id){const plan=workerPlan(),counts={};crates.forEach(c=>{const
   if(ys.length>40)rows.push(rowEl(`And ${ys.length-40} more`,"Open GitHub to see the rest."));
   rows.push(rowEl("What the buttons do","They only open the GitHub page. Nothing is changed from here."));openSheet("Atlas's office",ys.length?`${ys.length} waiting for your yes`:"All clear",rows);return;}
  const here=CREW.filter(c=>plan[c.id].room===id),cs=crates.filter(c=>STAGE_ROOM[c.stage]===id);
- const jobs={workshop:"Where changes are made. A failed check sends a change back here.",testing:"Where Sparks runs the automatic checks.",break:"Where the crew rests when nothing is running.",ramone:"The house alarm watches the estate from here.",night:"Tick runs the scheduled jobs on your PC from here.",report:"Quill writes the canal report here.",dock:"Merged changes leave by boat. Merged means in main, not always live."};
+ const jobs={workshop:"Where changes are made. A failed check sends a change back here.",testing:"Where Sparks runs the automatic checks.",break:"Where the crew rests when nothing is running.",ramone:"Ramone, your assistant, sits here. The House alarm lamp beside him shows the estate alerts. House alarm now: "+(alarm==="fog"?"I cannot see the estate status, which is not the same as quiet.":alarm+"."),night:"Tick runs the scheduled jobs on your PC from here.",report:"Quill writes the canal report here.",dock:"Merged changes leave by boat. Merged means in main, not always live."};
  const chRows=blind&&["workshop","testing","dock"].includes(id)?"I cannot see GitHub right now, so I cannot list them.":cs.length?cs.slice(0,30).map(c=>`${c.t} (${c.repo} #${c.n})${c.stage==="failed"?" - failed check":""}`).join("\n")+(cs.length>30?`\nand ${cs.length-30} more`:""):"None.";
  openSheet(r.name.charAt(0)+r.name.slice(1).toLowerCase(),jobs[id],[rowEl("Who is here",here.length?here.map(c=>`${c.name}: ${plan[c.id].fog?crewShort():plan[c.id].line}`).join("\n"):"Nobody right now."),...(["workshop","testing","dock","office"].includes(id)?[rowEl(id==="dock"?"Merged today":"Changes here",chRows)]:[])]);}
 const DUST_DAYS=7;
@@ -477,7 +483,7 @@ function sheetDusty(){const blind=allFog||ghFog;
  openSheet("Dusty shelf",`Drafts untouched for more than ${DUST_DAYS} days. I only suggest. Nothing here is closed or changed.`,d.length?d.map(c=>rowEl(`${c.t} (${c.repo} #${c.n})`,`Untouched for ${days(c.at)} days${c.created?`, opened ${days(c.created)} days ago`:""}. Finish it, or bin it? Your call. ${c.note}`,0,c.url?btn(c.url,"Open on GitHub"):null)):[rowEl("Nothing dusty","Every draft I can see was touched in the last "+DUST_DAYS+" days.")]);}
 function whosWho(){openSheet("Who's who","Each crate is one change on GitHub. These are characters for things you already have.",[
  rowEl("Workshop","Changes being made, and anything that failed its checks."),rowEl("Testing bench","Changes having their automatic checks run."),rowEl("Atlas's office","Changes that need your yes. Tap it for the list and a button to open each on GitHub."),rowEl("Loading dock","Changes merged today. Merged means in main, not always live."),
- rowEl("Alarm room","The house alarm, watching alerts and the failed-jobs list. (Ramone, your assistant, is a different character and is not in the house.)"),rowEl("Night desk","Scheduled jobs on your PC."),rowEl("Reporter's corner","Summaries. Quill is off duty until the Reporter is switched on."),rowEl("Break room","Crew with nothing to do."),
+ rowEl("Ramone's room","Ramone, your assistant. The House alarm lamp in his room shows alerts and the failed-jobs list."),rowEl("Night desk","Scheduled jobs on your PC."),rowEl("Reporter's corner","Summaries. Quill is off duty until the Reporter is switched on."),rowEl("Break room","Crew with nothing to do."),
  rowEl("Sparks","GitHub's automatic tests."),rowEl("Bumper","Dependabot and other routine updates."),rowEl("The Claudes","Your Claude sessions on the PC. The sleepy cloud is Claude in the cloud, which cannot be seen live."),rowEl("Tick","The scheduled jobs."),rowEl("Quill","The Reporter."),rowEl("Greyed out with a ?","I cannot see them right now. That is not the same as resting.")]);}
 function tone(t){return `<span class="dot ${esc(t)}"></span>`;}
 function sheetEvents(){const m=MD||FOGMODEL();openSheet("What happened","Newest first, in plain words.",(m.events||[]).length?m.events.map(e=>hrow(`${tone(e.tone)}<time>${esc((e.ts||"").slice(11,16))}</time>${esc(e.text)}${e.tone==="expected"?"<small>Routine housekeeping.</small>":""}`)):[rowEl("Nothing readable yet","The event feed could not be read, or it is empty.")]);}
@@ -499,7 +505,7 @@ function sndToggle(){const b=$("#snd");if(!SND.on){if(!sndStart())return;SND.on=
 function sndWatch(m){const n=(m.boats||[]).filter(b=>b.stage!=="shipped"&&isNeed(b)).length;if(SND.need!==null&&n>SND.need)sndChime();SND.need=n;}
 function setModel(m,snap){setFrom(m);apply(!!snap);sndWatch(m);}
 function mkPill(t,fn,id){const b=document.createElement("button");b.className="pill";b.textContent=t;if(id)b.id=id;b.onclick=fn;return b;}
-const CREWDEMO={available:true,written_at:new Date().toISOString(),sessions:[{state:"busy",repo:"atlas-infra"},{state:"idle",repo:"ramone-voice"}],jobs:{known:true,total:28,running:["the 12:00 digest"],failed:["a private job"]},reporter:{state:"not_scheduled"}};
+const CREWDEMO={available:true,written_at:new Date().toISOString(),sessions:[{state:"busy",repo:"atlas-infra"},{state:"idle",repo:"ramone-voice"}],jobs:{known:true,total:28,running:["the 12:00 digest"],failed:["a private job"]},reporter:{state:"not_scheduled"},ramone:{running:true,state:"idle",gaming:false}};
 function demoWith(k){const m=demoModel(k);if((location.hash||"").includes("crew"))m.crew=CREWDEMO;return m;}
 function startDemo(kind){demoMode=true;$("#tag").style.display="block";const d=$("#demo");d.replaceChildren(...[["normal","normal"],["quiet","quiet"],["busy","busy day"],["empty","empty"],["fog","fog"],["storm","storm"]].map(([k,n])=>{const b=mkPill(n,()=>{d.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));allFog=false;setModel(demoWith(k),false);});if(k===kind)b.classList.add("on");return b;}));allFog=false;setModel(demoWith(kind),true);}
 async function live(){try{const r=await fetch("api/canal");if(!r.ok)throw 0;allFog=false;setModel(await r.json(),!MD);}catch(e){if(!MD){allFog=true;setModel(FOGMODEL(),true);}else{$("#sub").textContent+=" (I could not refresh just now, so this may be a minute old.)";}}}

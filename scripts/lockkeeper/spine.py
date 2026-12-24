@@ -166,6 +166,7 @@ def crew_from_payload(data: Any, now: datetime.datetime) -> dict[str, Any]:
     ]
     jobs = data.get("jobs") if isinstance(data.get("jobs"), dict) else {}
     rep = data.get("reporter") if isinstance(data.get("reporter"), dict) else {}
+    ram = data.get("ramone") if isinstance(data.get("ramone"), dict) else {}
     return {
         "available": True,
         "written_at": str(data.get("written_at"))[:32],
@@ -179,6 +180,11 @@ def crew_from_payload(data: Any, now: datetime.datetime) -> dict[str, Any]:
                 {"name": _clean_name(i.get("name")), "failed_at": _iso_or_none(i.get("failed_at")), "next_at": _iso_or_none(i.get("next_at"))}
                 for i in (jobs.get("failed_info") or [])[:6] if isinstance(i, dict)
             ],
+        },
+        "ramone": {
+            "running": ram.get("running") if isinstance(ram.get("running"), bool) else None,
+            "state": ram.get("state") if ram.get("state") in {"busy", "idle"} else "unknown",
+            "gaming": ram.get("gaming") if isinstance(ram.get("gaming"), bool) else None,
         },
         "reporter": {"state": rep.get("state") if rep.get("state") in {"running", "idle", "not_scheduled"} else "not_scheduled"},
     }

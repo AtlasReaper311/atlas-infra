@@ -90,7 +90,7 @@ It prints by default. `--post` sends to the Discord webhook in `REPORTER_WEBHOOK
 | Testing bench | Open changes whose checks are running, passed or not yet seen | GitHub checks |
 | Atlas's office | Changes that need a yes (checks passed, or waiting for approval to run) | GitHub checks |
 | Loading dock | Changes merged in the last day (merged, not necessarily live) | GitHub |
-| Alarm room (the house alarm) | Estate status, alerts, failed-jobs list | atlas-notify |
+| Ramone's room (Ramone, plus the House alarm lamp) | Estate status, alerts, failed-jobs list | atlas-notify |
 | Night desk, Reporter's corner, the Claudes | Running scheduled jobs, the Reporter, Claude sessions on the PC | the PC reader (below) |
 
 Rules the page follows:
@@ -166,10 +166,19 @@ A failed job is reported with when it failed and when it runs again, for example
 
 Each crate sheet has a note built only from facts GitHub gave: who opened it, how big it is (files and lines, from the pull request itself), which branch it targets, whether it comes from a fork, and its check state. No model words it, so there is nothing to label. The title is shown as text and never read for meaning. The note always ends with "This does not show that the code is correct or safe to run", and adds "read it before saying yes" for large changes. If the size cannot be read it says so. File names are not read yet because that costs an extra GitHub call per change.
 
-Crew voice, who speaks: Sparks for failed or waiting checks, Bumper only for a routine update that is stuck, Tick for failed jobs, House alarm (not Ramone, who is a separate assistant) for the failed-jobs drawer, and Quill for the grouped line when several land together and for the one daily line. The greeting follows London time. Each post carries a small picture from `docs/lockkeeper/avatars` in this public repository (nothing private is hosted); set `LOCKKEEPER_AVATAR_BASE` to another public folder, or to an empty value for no pictures. The launcher takes the page address as `-PageUrl` or `LOCKKEEPER_CANAL_URL`, because the page listens on the Tailscale address.
+Crew voice, who speaks: Sparks for failed or waiting checks, Bumper only for a routine update that is stuck, Tick for failed jobs, House alarm (the webhook name only; Ramone is the real assistant and stays in the house) for the failed-jobs drawer, and Quill for the grouped line when several land together and for the one daily line. The greeting follows London time. Each post carries a small picture from `docs/lockkeeper/avatars` in this public repository (nothing private is hosted); set `LOCKKEEPER_AVATAR_BASE` to another public folder, or to an empty value for no pictures. The launcher takes the page address as `-PageUrl` or `LOCKKEEPER_CANAL_URL`, because the page listens on the Tailscale address.
 
 ### Dusty shelf
 
 The "Dusty shelf" button lists drafts nobody has touched for more than 7 days, oldest first, each with "finish it, or bin it?" and an Open on GitHub button. It only suggests. It closes and changes nothing, and says it cannot see when GitHub is unreadable, never "empty".
 
 Crew voice, colours: each post is a Discord embed. The bar is the member's coat colour in the lock house (Quill purple, Sparks blue, Bumper green, Tick yellow, House alarm amber), with the member's picture and name. Red is kept for something stuck, and every post also carries a word label (`STUCK`, `NEEDS YOU`, `DAILY LINE`, `TEST`, `SAMPLE`) so colour is never the only signal. `run-crew-voice.ps1 -Samples` posts six clearly labelled samples (one per member, plus the red stuck ones) side by side and touches no state.
+
+### Ramone in the house (real signals only)
+
+Ramone's character and room show the real assistant. The reader writes one more block, `ramone`, with only three fields: `running` (true, false or unknown), `state` (busy, idle or unknown) and `gaming` (true, false or unknown). Where they come from:
+
+- `gaming`: whether any `--gaming-file` marker file exists (only existence is checked; the file is never opened). With none configured it is unknown.
+- `running` and `state`: an optional `--ramone-file` JSON that Core writes with only `running` (true or false) and `state` (busy or idle). Every other key is dropped. Without it they are unknown and Ramone is shown greyed out as "cannot see", never as resting.
+
+Nothing about what he says or to whom is read. The House alarm (estate status and failed-jobs list from atlas-notify) is a lamp in his room, labelled, and the Discord webhook uses the same name so it cannot be mistaken for him.
