@@ -23,6 +23,23 @@ from lockkeeper.health import REPAIR_LOG, state_dir
 
 # On Windows a console program started from a window-less parent (a scheduled pythonw) would flash a console window.
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def console_python(python: str) -> str:
+    """The interpreter to start child programs with.
+
+    pythonw.exe has no console, and CREATE_NO_WINDOW only hides the console of a console program. A pythonw child
+    therefore has none, so every console program beneath it (git, a test run) opens its own visible window. Use the
+    python.exe beside it, started with CREATE_NO_WINDOW: it gets one hidden console that all its descendants inherit.
+    """
+    path = Path(python)
+    if path.name.lower() == "pythonw.exe":
+        sibling = path.with_name("python.exe")
+        if sibling.exists():
+            return str(sibling)
+    return python
+
+
 LOCK_FILE = "ops.lock"
 LOCK_STALE_SECONDS = 900
 MAX_LOG_LINES = 200
@@ -136,4 +153,4 @@ def ops_lock(directory: Path, now: Callable[[], float] = time.time) -> Iterator[
                 path.unlink()
 
 
-__all__ = ["NO_WINDOW", "state_dir", "append_repair", "probe_health", "wait_for_health", "ops_lock", "check_unit", "check_host", "load_json", "save_json", "utcnow"]
+__all__ = ["NO_WINDOW", "console_python", "state_dir", "append_repair", "probe_health", "wait_for_health", "ops_lock", "check_unit", "check_host", "load_json", "save_json", "utcnow"]
