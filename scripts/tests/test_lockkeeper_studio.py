@@ -459,6 +459,15 @@ class CrewAndPageTests(unittest.TestCase):
         self.assertNotIn("tvStart()", boot)  # only the #tv hash, key T or the button start it
 
 
+    def test_estate_room_and_health_light_never_draw_unknown_as_fine(self) -> None:
+        est = (Path(server.__file__).parent / "static" / "js" / "estate.js").read_text(encoding="utf-8")
+        self.assertIn("unknown:\"can't see\"", est)
+        self.assertIn('state:"unknown",label:"I cannot see the house', est)  # missing house block is unknown
+        self.assertIn("I cannot see the estate", est)  # failed fetch is unknown
+        self.assertNotIn("setInterval", est)  # estate is fetched only when opened
+        self.assertEqual(est.count('fetch("api/estate")'), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
 
