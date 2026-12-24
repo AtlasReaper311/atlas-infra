@@ -136,4 +136,4 @@ def ops_lock(directory: Path, now: Callable[[], float] = time.time) -> Iterator[
                 path.unlink()
 
 
-__all__ = ["state_dir", "append_repair", "probe_health", "wait_for_health", "ops_lock", "check_unit", "check_host", "load_json", "save_json", "utcnow"]
+__all__ = ["NO_WINDOW", "state_dir", "append_repair", "probe_health", "wait_for_health", "ops_lock", "check_unit", "check_host", "load_json", "save_json", "utcnow"]
