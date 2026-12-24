@@ -49,6 +49,36 @@ def merge_checks(runs: Any, workflows: Any, combined: Any) -> str:
     return "green" if states else "unknown"
 
 
+OK_CONCLUSIONS = {"success", "neutral", "skipped"}
+BAD_RUN_CONCLUSIONS = {"failure", "timed_out", "startup_failure", "cancelled"}
+MAX_FAILED_NAMES = 6
+
+
+def clean_check_name(value: Any) -> str:
+    """A plain check or workflow name: no control characters, no path separators, short."""
+    text = "".join(c if c.isprintable() and c not in "\\/" else " " for c in str(value or ""))
+    return " ".join(text.split())[:60]
+
+
+def failed_check_names(runs: Any, workflows: Any, combined: Any) -> list[str]:
+    """Names of checks that finished red, from the same three sources merge_checks reads. Names only, no URLs or output."""
+    names: list[str] = []
+    for run in (runs.get("check_runs") if isinstance(runs, dict) else None) or []:
+        if isinstance(run, dict) and run.get("status") == "completed" and run.get("conclusion") not in OK_CONCLUSIONS | {"action_required"}:
+            names.append(clean_check_name(run.get("name")))
+    for run in (workflows.get("workflow_runs") if isinstance(workflows, dict) else None) or []:
+        if isinstance(run, dict) and run.get("status") == "completed" and run.get("conclusion") in BAD_RUN_CONCLUSIONS - {"cancelled"}:
+            names.append(clean_check_name(run.get("name")))
+    for status in (combined.get("statuses") if isinstance(combined, dict) else None) or []:
+        if isinstance(status, dict) and status.get("state") in {"failure", "error"}:
+            names.append(clean_check_name(status.get("context")))
+    seen: list[str] = []
+    for n in names:
+        if n and n not in seen:
+            seen.append(n)
+    return seen[:MAX_FAILED_NAMES]
+
+
 PAGE = 100
 DEPENDABOT = "dependabot[bot]"
 BUDGET_ANON = 36
@@ -83,6 +113,7 @@ class GitHubReader:
         self.last_open = 0
         self.fallback_repos: set[str] = set()
         self.stats: dict[str, dict[str, Any]] = {}
+        self.failed: dict[str, list[str]] = {}
 
     def _get(self, fetch: Fetcher, url: str) -> Any | None:
         return self._try(fetch, url)[0]
@@ -162,6 +193,7 @@ class GitHubReader:
             extra_ok = (wf is not None and st is not None) if (denied or empty) else True
             looked = "looked" if (first_ok and extra_ok and bool(pull)) else "failed"
             checks = merge_checks(runs, wf, st)
+            self.failed[key] = failed_check_names(runs, wf, st) if checks == "red" else []
         self.cache[key] = {"at": now, "updated": item.get("updated_at"), "checks": checks, "partial": partial, "looked": looked}
         return checks, partial, looked
 
@@ -193,6 +225,7 @@ class GitHubReader:
             boat["checks_seen"] = seen == "looked"
             boat["checks_failed"] = seen == "failed"
             boat["facts"] = self.stats.get(f"{i['repository_url']}#{i['number']}")
+            boat["failed_checks"] = list(self.failed.get(f"{i['repository_url']}#{i['number']}", [])) if c == "red" else []
             boats.append(boat)
         for i in merged_items:
             boats.append(self._boat(i, "green", merged=True))

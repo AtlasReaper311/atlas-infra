@@ -95,6 +95,8 @@ def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "", ho
                 self._send(200, json.dumps(notes_state(os.environ)).encode("utf-8"), "application/json")
             elif path == "/api/estate" and house is not None:
                 self._send(200, dumps(house.estate()), "application/json")
+            elif path == "/api/days" and house is not None:
+                self._send(200, dumps(house.days()), "application/json")
             elif path == "/api/health" and house is not None:
                 self._send(200, dumps(house.health()), "application/json")
             elif path == "/api/canal" and house is not None:

@@ -57,3 +57,28 @@ Light colours the page should use: `ok` green, `warn` amber ("can't see somethin
 broken), `unknown` grey (not self-tested yet). `repairs` holds the last five things the watchdog or updater did, newest first.
 
 `/api/canal` also carries `house: { state, label, repairs }`, so the page can draw the light from the one call it already makes.
+
+## GET /api/days (memories)
+
+```
+{
+  "schema": 1, "generated_at": "ISO",
+  "since": "YYYY-MM-DD" | null,              // first day this house ever recorded; nothing before it is invented
+  "store": { "state": "ok" | "recovered" | "unwritable" },
+  "days": [                                  // newest first, up to 90, London days
+    { "date": "YYYY-MM-DD",
+      "complete": bool,                      // false for today and for any day with fewer than 22 of 24 hours fully read
+      "merged": int|null, "routine_merged": int|null,
+      "failed_checks_seen": int|null,        // distinct (change, check) failures
+      "waited_for_atlas": int|null,          // distinct changes that passed checks and waited for a yes
+      "repairs": int|null, "alerts": int|null,
+      "estate_worst": "ok|warn|bad|unknown"|null,
+      "failures": [ { "repo": "atlas-notify", "check": "flaky e2e", "count": 3 } ]   // top 10, count = distinct changes that day
+    } ]
+}
+```
+
+`null` means "not recorded" (that source was never read that day), never 0. A "third time this check failed this week" line is the sum of `count` for one repo and check across the last seven days.
+`store.state` is `recovered` when a corrupt file was moved aside and the history restarted, and `unwritable` when the disk refused a write (everything stays in memory and is retried).
+Boats in `/api/canal` now also carry `failed_checks`: up to 6 plain check names for a red change.
+Example: `docs/lockkeeper/examples/days.json`.
