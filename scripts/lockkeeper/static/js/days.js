@@ -41,5 +41,5 @@ function fireworks(){
 function daysWatch(m){
  if(allFog||ghFog){return;}
  const n=(m.boats||[]).filter(b=>b.stage==="shipped").length;
- if(DAYS.shipped!==null&&n>DAYS.shipped&&!(location.hash||"").startsWith("#demo"))fireworks();
+ if(DAYS.shipped!==null&&n>DAYS.shipped&&!(location.hash||"").startsWith("#demo")){fireworks();sndDone();}
  DAYS.shipped=n;}
