@@ -245,3 +245,7 @@ The lock house page is no longer one file. `scripts/lockkeeper/static/index.html
 | `js/boot.js` | Start up, refresh loop, pills |
 
 Behaviour fixes in the same change: a failed refresh now shows one replaceable line (it no longer grows), phone pills wrap with a "More" button and a "More rooms below" cue, text scales on large screens, rooms, crew and crates can be reached with Tab and opened with Enter or Space, Escape closes a sheet, and the headline says "I cannot see the estate status" when the status is unreadable. A "House sees N of 4" pill lists each source the page can and cannot read, separate from whether the estate is fine.
+
+## "Do this next" card
+
+`js/next.js` picks one thing from data the page already holds and says why. Fixed order, shown on the card: unreadable GitHub (says it cannot tell), then stuck things (a failed check, then the failed-jobs drawer), then what waits for Atlas, then drafts untouched for more than the dusty-shelf limit, then "Nothing needs doing". It never guesses a time and never claims "nothing is stuck" when the drawer cannot be read. "Show me" opens the same sheet a tap on the crate or shelf would.
