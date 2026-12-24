@@ -152,6 +152,19 @@ class CanalTests(unittest.TestCase):
         c = canal(fake_fetch(open_items=many, merged_items=[]))
         self.assertEqual(next(b for b in c["boats"] if b["number"] == 7)["checks"], "green")
 
+    def test_sudden_empty_list_is_fog_not_a_clean_slate(self) -> None:
+        from lockkeeper.github_boats import GitHubReader
+
+        reader = GitHubReader()
+        many = [item(300 + n) for n in range(5)]
+        first = spine.build_canal(fake_fetch(open_items=many, merged_items=[]), env={}, reader=reader)
+        self.assertEqual(len(first["boats"]), 5)
+        second = spine.build_canal(fake_fetch(open_items=[], merged_items=[]), env={}, reader=reader)
+        self.assertTrue(second["sources"]["pull_requests"].startswith("fog"))
+        self.assertEqual(second["boats"], [])
+        fresh = spine.build_canal(fake_fetch(open_items=[], merged_items=[]), env={}, reader=GitHubReader())
+        self.assertTrue(fresh["sources"]["pull_requests"].startswith("ok"))
+
     def test_expired_token_is_fog_with_a_clear_reason(self) -> None:
         import email.message
 
