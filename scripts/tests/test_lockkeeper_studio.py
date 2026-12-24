@@ -156,7 +156,7 @@ class CanalTests(unittest.TestCase):
         import email.message
 
         def fetch(url: str, headers: dict[str, str]):
-            if "api.github.com" in url:
+            if url.startswith("https://api.github.com/"):
                 raise urllib.error.HTTPError(url, 401, "Bad credentials", email.message.Message(), None)
             raise urllib.error.URLError("down")
 
@@ -169,7 +169,7 @@ class CanalTests(unittest.TestCase):
         import email.message
 
         def fetch(url: str, headers: dict[str, str]):
-            if "api.github.com" in url:
+            if url.startswith("https://api.github.com/"):
                 h = email.message.Message()
                 h["x-ratelimit-remaining"] = "0"
                 raise urllib.error.HTTPError(url, 403, "limit", h, None)
