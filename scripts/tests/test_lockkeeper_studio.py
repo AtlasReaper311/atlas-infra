@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import email.message
 import json
+import pathlib
 import sys
 import threading
 import unittest
@@ -418,3 +419,34 @@ class NotesLinkTests(unittest.TestCase):
             self.assertEqual(server.notes_link(bad), "")
         text = (server.STATIC / "index.html").read_text(encoding="utf-8")
         self.assertEqual(text.count("<!--NOTES-LINK-->"), 1)
+
+
+class NotesLetterTests(unittest.TestCase):
+    def test_notes_state_is_read_only_and_honest(self):
+        import json
+        import tempfile
+
+        from lockkeeper import server
+
+        self.assertEqual(server.notes_state({}), {"available": False, "reason": "not_configured"})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "notes.jsonl"
+            self.assertEqual(server.notes_state({"LOCKKEEPER_NOTES_FILE": str(path)}), {"available": True, "notes": []})
+            rows = [{"event": "created", "id": "a" * 12, "repo": "atlas-infra", "text": "t", "off_limits": "", "written_by": "Left by Ramone, no approval recorded", "by": "ramone", "at": "2026-12-24T18:00:00+00:00"},
+                    {"event": "created", "id": "b" * 12, "repo": "x", "text": "u", "at": "2026-12-24T18:01:00+00:00"},
+                    {"event": "done", "id": "b" * 12, "at": "2026-12-24T18:02:00+00:00"}]
+            path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+            before = path.read_bytes()
+            got = server.notes_state({"LOCKKEEPER_NOTES_FILE": str(path)})
+            self.assertEqual([n["id"] for n in got["notes"]], ["a" * 12])
+            self.assertEqual(got["notes"][0]["by"], "ramone")
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_page_draws_the_letter_from_text_only(self):
+        from lockkeeper import server
+
+        text = (server.STATIC / "index.html").read_text(encoding="utf-8")
+        self.assertIn("function letterOnDesk", text)
+        self.assertIn("I cannot see the notes list", text)
+        body = text[text.index("function lettersText"):text.index("function openSheet")]
+        self.assertNotIn("innerHTML", body)

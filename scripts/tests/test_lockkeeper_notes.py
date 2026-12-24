@@ -63,6 +63,24 @@ class NotesTests(unittest.TestCase):
         self.assertNotIn(b"Back to the house", ns.render_page('http://x/"><script>'))
         self.assertNotIn(b"Back to the house", ns.render_page(""))
 
+    def test_ramone_notes_have_their_own_stamp_and_cannot_mark_done(self):
+        self.server.RequestHandlerClass.ramone = frozenset({"127.0.0.1"})
+        code, made = self.add(approval="discord-a1b2", written_by="Left from Atlas's Mac", by="atlas")
+        self.assertEqual(code, 200)
+        note = self.call("GET", "/notes", headers={})[1]["notes"][0]
+        self.assertEqual(note["by"], "ramone")
+        self.assertTrue(note["written_by"].startswith("Left by Ramone, approved by Atlas in Discord (approval discord-a1b2"))
+        self.assertIn("not checked here", note["written_by"])
+        self.assertEqual(self.call("POST", f"/notes/{made['id']}/done", {})[0], 403)
+        self.assertEqual(self.add(approval="x y; rm")[0], 400)
+        self.assertEqual(self.add()[1]["id"] != "", True)
+        self.assertTrue(any(n["written_by"] == "Left by Ramone, no approval recorded" for n in self.call("GET", "/notes", headers={})[1]["notes"]))
+
+    def test_atlas_device_cannot_claim_ramone_or_set_an_approval(self):
+        self.add(approval="discord-zzz")
+        note = self.call("GET", "/notes", headers={})[1]["notes"][0]
+        self.assertEqual((note["by"], note["approval"]), ("atlas", ""))
+
     def test_no_edit_or_delete(self):
         made = self.add()[1]
         for m in ("PUT", "DELETE", "PATCH"):
