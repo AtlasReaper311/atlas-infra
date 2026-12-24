@@ -80,6 +80,13 @@ def canal(fetch, env=None):
     return spine.build_canal(fetch, env=env or {}, reader=GitHubReader(env.get(spine.GITHUB_TOKEN_ENV) if env else None))
 
 
+
+def page_text() -> str:
+    """The whole lock house page: index.html, the stylesheet and every script, joined, for string checks."""
+    static = Path(__file__).resolve().parents[1] / "lockkeeper" / "static"
+    parts = [static / "index.html", static / "house.css", *sorted((static / "js").glob("*.js"))]
+    return "\n".join(p.read_text(encoding="utf-8") for p in parts)
+
 class CanalTests(unittest.TestCase):
     def stages(self, c):
         return {b["number"]: b["stage"] for b in c["boats"]}
@@ -310,13 +317,13 @@ class CrateNoteTests(unittest.TestCase):
         self.assertEqual(set(f), {"files", "additions", "deletions", "base", "from_fork"})
 
     def test_replay_daylight_and_lights_are_view_only_and_labelled(self):
-        html = (__import__("pathlib").Path(spine.__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+        html = page_text()
         for needle in ("Replay last night", "could not be read, or nothing happened", "phaseNow", "xmasOn", "Europe/London", "prefers-reduced-motion"):
             self.assertIn(needle, html)
         self.assertNotIn("fetch(\"/api/replay", html)
 
     def test_practice_button_sends_nothing(self):
-        html = (__import__("pathlib").Path(spine.__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+        html = page_text()
         self.assertIn("PRACTICE ONLY", html)
         self.assertIn("Try the tests again (practice)", html)
         self.assertIn("Nothing was sent", html)
@@ -327,13 +334,13 @@ class CrateNoteTests(unittest.TestCase):
         self.assertNotIn("method:", html)
 
     def test_dusty_shelf_only_suggests(self):
-        html = (__import__("pathlib").Path(spine.__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+        html = page_text()
         self.assertIn("Dusty shelf", html)
         self.assertIn("Nothing here is closed or changed", html)
         self.assertIn("I cannot see this", html)
 
     def test_page_note_never_claims_safe(self):
-        html = (__import__("pathlib").Path(spine.__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+        html = page_text()
         self.assertIn("What is this, and is it safe?", html)
         self.assertIn("does not show that the code is correct or safe to run", html)
         self.assertNotIn("is safe to merge", html)
@@ -398,11 +405,37 @@ class CrewAndPageTests(unittest.TestCase):
         self.assertTrue(c["sources"]["crew"].startswith("fog"))
 
     def test_page_has_no_external_hosts_and_hides_example_label_by_default(self) -> None:
-        html = (Path(server.__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+        html = page_text()
         self.assertNotIn("fonts.googleapis", html)
         self.assertNotIn("http://", html.replace("http://www.w3.org/2000/svg", ""))
         self.assertIn('id="tag" style="display:none"', html)
         self.assertTrue((Path(server.__file__).parent / "static" / "canal.html").exists())
+
+
+    def test_index_references_every_script_and_server_whitelist_matches(self) -> None:
+        static = Path(server.__file__).parent / "static"
+        index = (static / "index.html").read_text(encoding="utf-8")
+        import re
+        refs = re.findall(r'(?:src|href)="static/([^"]+)"', index)
+        self.assertIn("house.css", refs)
+        for ref in refs:
+            self.assertIn(ref, server.STATIC_FILES)
+            self.assertTrue((static / ref).exists(), ref)
+        for name in server.STATIC_FILES:
+            self.assertIn(name, refs)
+
+    def test_refresh_failure_message_replaces_instead_of_growing(self) -> None:
+        boot = (Path(server.__file__).parent / "static" / "js" / "boot.js").read_text(encoding="utf-8")
+        self.assertIn('id="stale"', (Path(server.__file__).parent / "static" / "index.html").read_text(encoding="utf-8"))
+        self.assertNotIn('$("#sub").textContent+=', boot)
+        self.assertIn('$("#stale").textContent=', boot)
+
+    def test_page_has_keyboard_support_and_blind_headline(self) -> None:
+        html = page_text()
+        self.assertIn('setAttribute("tabindex","0")', html)
+        self.assertIn('e.key==="Escape"', html)
+        self.assertIn("cannot see</em> the estate status", html)
+        self.assertNotIn("Mostly fine, but I", html)
 
 
 if __name__ == "__main__":
@@ -416,7 +449,7 @@ class NotesLinkTests(unittest.TestCase):
         self.assertIn('href="http://100.64.0.1:8788/"', server.notes_link("http://100.64.0.1:8788/"))
         for bad in ("", "javascript:alert(1)", 'http://x/"><script>', "http://x y"):
             self.assertEqual(server.notes_link(bad), "")
-        text = (server.STATIC / "index.html").read_text(encoding="utf-8")
+        text = page_text()
         self.assertEqual(text.count("<!--NOTES-LINK-->"), 1)
 
 
@@ -443,7 +476,7 @@ class NotesLetterTests(unittest.TestCase):
     def test_page_draws_the_letter_from_text_only(self):
         from lockkeeper import server
 
-        text = (server.STATIC / "index.html").read_text(encoding="utf-8")
+        text = page_text()
         self.assertIn("function letterOnDesk", text)
         self.assertIn("I cannot see the notes list", text)
         body = text[text.index("function lettersText"):text.index("function openSheet")]
