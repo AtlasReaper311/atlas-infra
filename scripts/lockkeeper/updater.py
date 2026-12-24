@@ -41,7 +41,7 @@ from typing import Any, Callable
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from lockkeeper.ops_common import (  # noqa: E402
-    Probe, append_repair, check_host, load_json, ops_lock, probe_health, save_json, state_dir, utcnow, wait_for_health, NO_WINDOW,
+    Probe, append_repair, check_host, load_json, ops_lock, probe_health, save_json, state_dir, utcnow, wait_for_health, NO_WINDOW, console_python,
 )
 from lockkeeper.watchdog import SystemdRestarter, TaskRestarter  # noqa: E402
 
@@ -80,6 +80,7 @@ def free_port() -> int:
 
 def precheck(repo: Path, commit: str, python: str = sys.executable, probe: Probe = probe_health, sleep: Callable[[float], None] = time.sleep, test_timeout: int = 300) -> tuple[bool, str]:
     """Check `commit` in a throw-away worktree. Returns (ok, short fixed reason)."""
+    python = console_python(python)  # never run the tests under pythonw.exe: see console_python
     work = Path(tempfile.mkdtemp(prefix="lockkeeper-precheck-"))
     tree = work / "tree"
     try:

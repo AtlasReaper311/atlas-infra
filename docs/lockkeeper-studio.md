@@ -312,3 +312,7 @@ The Lockkeeper tests also run on Windows in CI (`.github/workflows/lockkeeper-wi
 ## Memories (from /api/days)
 
 The Today sheet and Sparks' "Has anything been failing for days?" answer read `GET /api/days` through `js/memories.js` (one cached fetch a minute, only when asked). Only recorded facts are said: a check failing on 3 or more days in a row, a run of complete days with no failed checks, the busiest complete day, and how often the house repaired itself. Comparisons use complete days only, null is never counted as 0, and with fewer than 3 days kept the sheet says it starts remembering at 3 and nothing else. A failed fetch says "I cannot read the house's history", which is not the same as having none. Nothing is stored in the browser.
+
+### Why the updater must not run its tests under pythonw.exe
+
+The updater runs from a scheduled `pythonw.exe`, which has no console. `CREATE_NO_WINDOW` only hides the console of a console program, so a `pythonw.exe` child still has none, and every console program beneath it (git, the test run) opened its own visible window. On Core that was about two minutes of flashing windows per update. The pre-check now starts its compile, test and trial-page steps with the `python.exe` beside `pythonw.exe` and `CREATE_NO_WINDOW`, which gives them one hidden console that all descendants share. `scripts/tests/test_lockkeeper_console.py` proves this on Windows CI by starting a probe from `pythonw.exe` and checking that the grandchild shares a hidden console.
