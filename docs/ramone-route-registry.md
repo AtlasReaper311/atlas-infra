@@ -27,9 +27,13 @@ For every place Ramone speaks, one row in `policy/ramone-route-registry.json` sa
    comes from `docs/model-policy.md`. Summarisation and digest routes are not
    interactive, so they may use `llama3.1:8b`, and the registry says they are not
    evaluated.
-2. An advertised alias must differ from the served model. The voice proxy advertises
-   `llama3.1:8b` and serves `qwen3.5-mtp`, so the row records both, and the contradiction
-   is explained instead of deleted.
+2. An advertised alias must differ from the served model. The voice proxy used to
+   advertise `llama3.1:8b` while serving `qwen3.5-mtp`. The Core thread reported on
+   2026-12-24 that the live proxy now advertises `qwen3.5-mtp` through a
+   `VOICE_PROXY_MODEL` setting on SPECULAR-CORE, so the voice row has no alias. The
+   source default in ramone-voice is `ramone-voice`, with `llama3.1:8b` kept only as a
+   legacy alias. The report has no receipt id, so the row's deployment evidence stays
+   `unknown`.
 3. A promoted route lists promotion records that the coverage policy already knows. An
    unpromoted route lists none, so it cannot borrow another capability's evidence.
 4. `live-verified` and `owner-confirmed` need a receipt id. No row claims either today.

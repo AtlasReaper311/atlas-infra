@@ -35,7 +35,7 @@ class RamoneRouteRegistryTests(unittest.TestCase):
 
     def test_voice_alias_is_not_the_served_model(self):
         route = self.route(self.registry, "hermes-voice-chat")
-        self.assertEqual(route["served_model"]["advertised_alias"], "ramone-voice")
+        self.assertIsNone(route["served_model"]["advertised_alias"])
         self.assertEqual(route["served_model"]["name"], "qwen3.5-mtp")
         data = copy.deepcopy(self.registry)
         self.route(data, "hermes-voice-chat")["served_model"]["advertised_alias"] = "qwen3.5-mtp"

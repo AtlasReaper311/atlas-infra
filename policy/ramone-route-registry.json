@@ -176,8 +176,8 @@
       "interactive": true,
       "served_model": {
         "name": "qwen3.5-mtp",
-        "advertised_alias": "ramone-voice",
-        "source": "ramone-voice hermes-voice-proxy/app.py source default after ramone-voice#127; the proxy forwards to Hermes, which serves qwen3.5-mtp (atlas-watch docs/RAMONE-CONCIERGE.md)"
+        "advertised_alias": null,
+        "source": "Core thread finding 2026-12-24: the live proxy advertises qwen3.5-mtp through a VOICE_PROXY_MODEL setting on SPECULAR-CORE, and the Home Assistant voice entry uses qwen3.5-mtp. ramone-voice#127 source default is ramone-voice."
       },
       "promotion": "unpromoted",
       "eval_run_state": "not-run-owner-gated",
@@ -185,13 +185,13 @@
       "deployment_evidence": {
         "state": "unknown",
         "receipt_id": null,
-        "note": "Source default read after ramone-voice#127. The running proxy has not been restarted or read, so it may still advertise llama3.1:8b."
+        "note": "Reported by the Core thread on 2026-12-24, not recorded with a receipt id. The VOICE_PROXY_MODEL setting on Core overrides the source default."
       },
       "memory_scope": "shared",
       "private_loop_reachable": false,
       "embedding_space": null,
       "notes": [
-        "Source advertises ramone-voice and lists llama3.1:8b only as a legacy alias for Home Assistant entries made before the rename. Until the proxy restarts and the Home Assistant entry is changed, the live name may still be llama3.1:8b.",
+        "Live name is qwen3.5-mtp, set by VOICE_PROXY_MODEL on Core, so the banned llama3.1:8b is not advertised live. The source default in ramone-voice is ramone-voice, and llama3.1:8b stays in the proxy source only as a legacy alias for older Home Assistant entries. The setting on Core stays; no rename is planned.",
         "ramone-voice/ramone-voice-assistant.md still names llama3.1:8b as the voice model and predates the Hermes switch."
       ]
     },

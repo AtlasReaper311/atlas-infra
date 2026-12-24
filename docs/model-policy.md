@@ -36,8 +36,11 @@ evidence still wins over both.
 
 Three routes have no promotion record and are marked unpromoted there: the Ramone
 live chat routes, the Watch concierge, and the private planning loop. The Hermes voice
-proxy advertises the name `llama3.1:8b` while serving `qwen3.5-mtp`, so seeing that
-name in Home Assistant does not by itself mean the banned model is on the voice path.
+proxy used to advertise the name `llama3.1:8b` while serving `qwen3.5-mtp`. It was
+reported on 2026-12-24 to advertise `qwen3.5-mtp` live, through a `VOICE_PROXY_MODEL`
+setting on SPECULAR-CORE that overrides the source default `ramone-voice`. The proxy
+source still lists `llama3.1:8b` as a legacy alias, so seeing that name does not by
+itself mean the banned model is on the voice path.
 
 ## Banned or restricted models
 
