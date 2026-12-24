@@ -91,7 +91,7 @@ function apply(snap){const plan=workerPlan();
  Object.keys(CRT).forEach(id=>{if(!seen[id]){CRT[id].g.remove();delete CRT[id];}});
  // sort so lower things draw on top
  [...dynG.children].sort((a,b)=>(parseFloat((a.style.transform.match(/,\s*([\d.\-]+)px/)||[0,0])[1]))-(parseFloat((b.style.transform.match(/,\s*([\d.\-]+)px/)||[0,0])[1]))).forEach(e=>dynG.appendChild(e));
- overlays(counts,plan);words();paintHealth();paintCue();a11y();}
+ overlays(counts,plan);words();paintNext();paintHealth();paintCue();a11y();}
 function wrap2(t,n){const w=String(t).split(/\s+/);let a="",b="";for(const x of w){if(!b&&(a+" "+x).trim().length<=n)a=(a+" "+x).trim();else b=(b+" "+x).trim();}if(a===""){a=String(t).slice(0,n);b=String(t).slice(n);}return[a,b.length>n?b.slice(0,n-1)+"…":b];}
 function roomState(id,plan,counts){const inRoom=CREW.filter(c=>plan[c.id].room===id),blind=allFog||ghFog;
  if(blind&&["workshop","testing","office","dock"].includes(id))return["#aaa9a0","cannot see",id==="office"?"I cannot see your list right now.":"I cannot see GitHub right now."];
