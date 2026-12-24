@@ -176,8 +176,8 @@
       "interactive": true,
       "served_model": {
         "name": "qwen3.5-mtp",
-        "advertised_alias": "llama3.1:8b",
-        "source": "atlas-watch docs/RAMONE-CONCIERGE.md: the proxy advertises llama3.1:8b and maps it onto qwen3.5-mtp"
+        "advertised_alias": "ramone-voice",
+        "source": "ramone-voice hermes-voice-proxy/app.py source default after ramone-voice#127; the proxy forwards to Hermes, which serves qwen3.5-mtp (atlas-watch docs/RAMONE-CONCIERGE.md)"
       },
       "promotion": "unpromoted",
       "eval_run_state": "not-run-owner-gated",
@@ -185,13 +185,13 @@
       "deployment_evidence": {
         "state": "unknown",
         "receipt_id": null,
-        "note": "Alias mapping was read from a 2026 investigation document, not from the running proxy."
+        "note": "Source default read after ramone-voice#127. The running proxy has not been restarted or read, so it may still advertise llama3.1:8b."
       },
       "memory_scope": "shared",
       "private_loop_reachable": false,
       "embedding_space": null,
       "notes": [
-        "The advertised name llama3.1:8b is an alias. The banned model is not on this path if the mapping still holds.",
+        "Source advertises ramone-voice and lists llama3.1:8b only as a legacy alias for Home Assistant entries made before the rename. Until the proxy restarts and the Home Assistant entry is changed, the live name may still be llama3.1:8b.",
         "ramone-voice/ramone-voice-assistant.md still names llama3.1:8b as the voice model and predates the Hermes switch."
       ]
     },
