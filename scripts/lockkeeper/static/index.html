@@ -27,12 +27,20 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 .row a{color:var(--a)}.row time{color:var(--tf);margin-right:8px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:#aaa9a0}.dot.good{background:var(--g)}.dot.bad{background:var(--r)}.dot.attention{background:var(--a)}.dot.expected{background:#6a6a76}
 .close{margin-top:14px;font:inherit;color:var(--td);background:none;border:1px solid #ffffff33;border-radius:6px;padding:6px 14px;cursor:pointer}
+.dock{position:fixed;left:16px;right:16px;bottom:14px;display:grid;grid-template-columns:1fr 1fr;gap:14px;z-index:2;max-height:215px}
+.dc{background:#0d0e15d9;border:1px solid #ffffff1c;border-radius:12px;padding:10px 14px;overflow:hidden;backdrop-filter:blur(6px);min-width:0}
+.dc h3{font:500 11px "IBM Plex Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--a);margin-bottom:4px;display:flex;justify-content:space-between}
+.dc h3 button{font:inherit;text-transform:none;letter-spacing:0;color:var(--td);background:none;border:0;cursor:pointer}
+.dc .row{padding:3px 0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dc .row small{white-space:normal}
+@media(max-width:700px){.dock{display:none}}
+@media(min-width:701px){.pills{display:none}}
 @media(max-width:700px){.hud{padding-top:46px}.tag{left:16px;right:auto;top:12px}.demo{left:0;right:0;top:auto;bottom:54px;padding:0 16px;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;max-width:none;z-index:3}.demo button{flex:none}.demo{scrollbar-width:none}.lantern{padding:9px 12px}.lantern h2{font-size:15px}}
 @media(prefers-reduced-motion:reduce){.sheet{transition:none}.bulb{animation:none}}
 </style></head><body>
 <canvas id="c" role="img" aria-label="A night canal. Boats are changes moving through locks from waiting to shipped."></canvas>
 <div class="hud"><h1 id="head">Looking at the canal...</h1><p id="sub"></p><div class="cards" id="cards"></div></div>
 <div class="tag" id="tag">EXAMPLE DATA, not live</div><div class="demo" id="demo" role="group" aria-label="Demo controls"></div>
+<div class="dock" id="dock"><div class="dc"><h3>What just happened <button id="de">See all</button></h3><div id="dev"></div></div><div class="dc"><h3>Failed jobs <button id="dd">Details</button></h3><div id="ddr"></div></div></div>
 <div class="pills"><button id="pe">What happened</button><button id="pd">Failed jobs</button><button id="pm">More detail</button></div>
 <div class="sheet" id="sheet" role="dialog" aria-live="polite"><h3 id="st"></h3><div class="sub" id="ss"></div><div id="sb"></div><button class="close" id="sx">Close</button></div>
 <script>
@@ -94,6 +102,7 @@ const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&g
 function safeUrl(u){return /^https:\/\/github\.com\//.test(u||"")?u:null}
 function openItems(title,items){const lock=Object.fromEntries(LOCKS.map(l=>[l.k,l.n]));
  sheet(title,items.length>1?items.length+" changes":"",items.slice(0,60).map(b=>{const u=safeUrl(b.url);return row(`<b>${esc(b.title)}</b><small>${esc(b.repo)} #${esc(b.number)}. ${esc(lock[b.stage])}. ${esc(checkText(b))}${b.checks_partial?" "+esc(PARTIAL):""} ${u?`<a href="${u}" target="_blank" rel="noopener noreferrer">Open on GitHub</a>`:""}</small>`)}).concat(items.length>60?[row("And "+(items.length-60)+" more.")]:[]));}
+$("#de").onclick=()=>$("#pe").click();$("#dd").onclick=()=>$("#pd").click();
 $("#pe").onclick=()=>sheet("What happened","Newest first, in plain words.",M.events.map(e=>row(`<span class="dot ${esc(e.tone)}"></span><time>${esc((e.ts||"").slice(11,16))}</time>${esc(e.text)}${e.tone==="expected"?"<small>Expected after a merge.</small>":""}`)).concat(M.events.length?[]:[row("Nothing readable yet.")]));
 $("#pd").onclick=()=>{const d=M.drawer;const n=d.state==="fog"?[row('<b style="color:var(--a)">I cannot see this.</b><small>The failed-jobs list could not be read at '+esc(d.read_at)+'. That does not mean it is empty.</small>')]:d.state==="empty"?[row('<b style="color:var(--g)">None.</b><small>Read at '+esc(d.read_at)+' and it was readable.</small>')]:d.entries.map(e=>row(`<b>${esc(e.text)}</b><small>${esc(e.detail)} Attempts: ${esc(e.attempts)}.${e.needs_you?" Needs you.":""}</small>`));sheet("Failed jobs","Jobs the estate tried to run and could not, waiting for a retry.",n);};
 $("#pm").onclick=()=>sheet("More detail","Where each part comes from.",[
@@ -171,7 +180,10 @@ function tag(b,max){const n=" #"+b.number,r=b.repo;return r.length+n.length<=max
 }
 cv.addEventListener("click",e=>{const x=e.clientX,y=e.clientY;const h=[...hits].reverse().find(h=>x>h.x&&x<h.x+h.w&&y>h.y&&y<h.y+h.h);if(h)h.fn();});
 function loop(t){draw(t);if(!reduce)requestAnimationFrame(loop);}
-function setModel(m){M=m;words(m);if(reduce)draw(performance.now());}
+function dockFill(m){const ev=$("#dev"),dr=$("#ddr");if(!ev)return;
+ ev.replaceChildren(...(m.events.length?m.events.slice(0,4).map(e=>row(`<span class="dot ${esc(e.tone)}"></span><time>${esc((e.ts||"").slice(11,16))}</time>${esc(e.text)}`)):[row("Nothing readable yet.")]));
+ const d=m.drawer;dr.replaceChildren(...(d.state==="fog"?[row('<b style="color:var(--a)">I cannot see this.</b> Not the same as empty.')]:d.state==="empty"?[row('<b style="color:var(--g)">None.</b> Read at '+esc(d.read_at)+', readable.')]:d.entries.slice(0,3).map(e=>row(`<b>${esc(e.text)}</b>`))));}
+function setModel(m){M=m;words(m);dockFill(m);if(reduce)draw(performance.now());}
 requestAnimationFrame(loop);if(reduce)addEventListener("resize",()=>draw(performance.now()));
 /* ---------- boot ---------- */
 function startDemo(kind){mode="demo";$("#tag").classList.add("on");const d=$("#demo");d.classList.add("on");d.replaceChildren(...[["quiet","quiet day"],["normal","normal"],["busy","busy day: 60 changes"],["empty","empty"],["fog","fog"],["storm","storm"]].map(([k,n])=>{const b=document.createElement("button");b.textContent=n;b.className=k===kind?"on":"";b.onclick=()=>{d.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));setModel(demoModel(k));};return b;}));setModel(demoModel(kind));}
