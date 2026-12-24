@@ -127,7 +127,7 @@ function noteFor(b,stage){
 function cratesFrom(m){const out=[];
  for(const b of (m.boats||[])){let stage;
   if(b.stage==="shipped")stage="shipped";else if(b.stage==="waiting")stage="open";else if(isNeed(b))stage="yours";else if(b.checks==="red"&&!b.routine)stage="failed";else stage="checking";
-  out.push({id:b.repo+"#"+b.number,repo:b.repo,n:b.number,t:plainTitle(b),title:b.title,area:areaOf(b.repo),stage,routine:!!b.routine,checks:b.checks,url:safeUrl(b.url),why:whyText(b,stage),note:noteFor(b,stage),at:b.merged_at||b.updated_at||""});}
+  out.push({id:b.repo+"#"+b.number,repo:b.repo,n:b.number,t:plainTitle(b),title:b.title,area:areaOf(b.repo),stage,routine:!!b.routine,checks:b.checks,url:safeUrl(b.url),why:whyText(b,stage),created:b.created_at||"",note:noteFor(b,stage),at:b.merged_at||b.updated_at||""});}
  out.sort((a,b)=>(a.routine-b.routine)||String(b.at).localeCompare(String(a.at)));return out;}
 function crewFrom(m){const d={},fog=[],src=m.sources||{},pl=n=>n+" "+(n===1?"change":"changes");
  ghFog=String(src.pull_requests||"").startsWith("fog");
@@ -469,6 +469,12 @@ function pickRoom(id){const plan=workerPlan(),counts={};crates.forEach(c=>{const
  const jobs={workshop:"Where changes are made. A failed check sends a change back here.",testing:"Where Sparks runs the automatic checks.",break:"Where the crew rests when nothing is running.",ramone:"Ramone watches the estate from here.",night:"Tick runs the scheduled jobs on your PC from here.",report:"Quill writes the canal report here.",dock:"Merged changes leave by boat. Merged means in main, not always live."};
  const chRows=blind&&["workshop","testing","dock"].includes(id)?"I cannot see GitHub right now, so I cannot list them.":cs.length?cs.slice(0,30).map(c=>`${c.t} (${c.repo} #${c.n})${c.stage==="failed"?" - failed check":""}`).join("\n")+(cs.length>30?`\nand ${cs.length-30} more`:""):"None.";
  openSheet(r.name.charAt(0)+r.name.slice(1).toLowerCase(),jobs[id],[rowEl("Who is here",here.length?here.map(c=>`${c.name}: ${plan[c.id].fog?crewShort():plan[c.id].line}`).join("\n"):"Nobody right now."),...(["workshop","testing","dock","office"].includes(id)?[rowEl(id==="dock"?"Merged today":"Changes here",chRows)]:[])]);}
+const DUST_DAYS=7;
+function dustyList(){const now=Date.now();return crates.filter(c=>c.stage==="open"&&c.at&&(now-Date.parse(c.at))>DUST_DAYS*864e5).sort((a,b)=>String(a.at).localeCompare(String(b.at)));}
+function sheetDusty(){const blind=allFog||ghFog;
+ if(blind)return openSheet("Dusty shelf","Old drafts nobody has touched.",[rowEl("I cannot see this","I cannot read GitHub right now, so I cannot say which drafts are old. That does not mean the shelf is empty.")]);
+ const d=dustyList(),days=iso=>Math.max(0,Math.floor((Date.now()-Date.parse(iso))/864e5));
+ openSheet("Dusty shelf",`Drafts untouched for more than ${DUST_DAYS} days. I only suggest. Nothing here is closed or changed.`,d.length?d.map(c=>rowEl(`${c.t} (${c.repo} #${c.n})`,`Untouched for ${days(c.at)} days${c.created?`, opened ${days(c.created)} days ago`:""}. Finish it, or bin it? Your call. ${c.note}`,0,c.url?btn(c.url,"Open on GitHub"):null)):[rowEl("Nothing dusty","Every draft I can see was touched in the last "+DUST_DAYS+" days.")]);}
 function whosWho(){openSheet("Who's who","Each crate is one change on GitHub. These are characters for things you already have.",[
  rowEl("Workshop","Changes being made, and anything that failed its checks."),rowEl("Testing bench","Changes having their automatic checks run."),rowEl("Atlas's office","Changes that need your yes. Tap it for the list and a button to open each on GitHub."),rowEl("Loading dock","Changes merged today. Merged means in main, not always live."),
  rowEl("Ramone's room","Ramone, watching alerts and the failed-jobs list."),rowEl("Night desk","Scheduled jobs on your PC."),rowEl("Reporter's corner","Summaries. Quill is off duty until the Reporter is switched on."),rowEl("Break room","Crew with nothing to do."),
@@ -498,7 +504,7 @@ function demoWith(k){const m=demoModel(k);if((location.hash||"").includes("crew"
 function startDemo(kind){demoMode=true;$("#tag").style.display="block";const d=$("#demo");d.replaceChildren(...[["normal","normal"],["quiet","quiet"],["busy","busy day"],["empty","empty"],["fog","fog"],["storm","storm"]].map(([k,n])=>{const b=mkPill(n,()=>{d.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));allFog=false;setModel(demoWith(k),false);});if(k===kind)b.classList.add("on");return b;}));allFog=false;setModel(demoWith(kind),true);}
 async function live(){try{const r=await fetch("api/canal");if(!r.ok)throw 0;allFog=false;setModel(await r.json(),!MD);}catch(e){if(!MD){allFog=true;setModel(FOGMODEL(),true);}else{$("#sub").textContent+=" (I could not refresh just now, so this may be a minute old.)";}}}
 function init(){const p=$("#pills");
- p.append(mkPill("Who's who",whosWho),mkPill("Morning meeting",()=>{meeting=!meeting;$(".pill.mm").classList.toggle("on",meeting);apply(false);}),mkPill("What happened",sheetEvents),mkPill("Failed jobs",sheetDrawer),mkPill("More detail",sheetMore),mkPill("Sound: off",sndToggle,"snd"));
+ p.append(mkPill("Who's who",whosWho),mkPill("Morning meeting",()=>{meeting=!meeting;$(".pill.mm").classList.toggle("on",meeting);apply(false);}),mkPill("What happened",sheetEvents),mkPill("Failed jobs",sheetDrawer),mkPill("Dusty shelf",sheetDusty),mkPill("More detail",sheetMore),mkPill("Sound: off",sndToggle,"snd"));
  p.children[1].classList.add("mm");const a=document.createElement("a");a.className="pill";a.href="canal";a.textContent="Old canal view";a.style.textDecoration="none";p.append(a);
  build();
  const h=(location.hash||"").slice(1);

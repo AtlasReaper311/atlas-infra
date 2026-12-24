@@ -60,8 +60,18 @@ DAILY_HOUR = 9
 DEFAULT_CAP = 5
 Post = Callable[[str, dict[str, Any]], None]
 
-# Crew name shown on the Discord post. No pictures: the page and Discord share no host.
-VOICES = {"quill": "Quill", "sparks": "Sparks", "ramone": "Ramone", "tick": "Tick"}
+# Crew name shown on the Discord post, with a picture from the public atlas-infra repository
+# (docs/lockkeeper/avatars). Nothing private is hosted. Set LOCKKEEPER_AVATAR_BASE to another
+# public folder, or to an empty value to post without pictures.
+VOICES = {"quill": "Quill", "sparks": "Sparks", "ramone": "Ramone", "tick": "Tick", "bumper": "Bumper"}
+AVATAR_BASE = "https://raw.githubusercontent.com/AtlasReaper311/atlas-infra/main/docs/lockkeeper/avatars"
+
+
+def with_face(body: dict[str, Any], env: dict[str, str]) -> dict[str, Any]:
+    base = env.get("LOCKKEEPER_AVATAR_BASE", AVATAR_BASE).rstrip("/")
+    if base:
+        body["avatar_url"] = f"{base}/{str(body['username']).lower()}.png"
+    return body
 
 
 def local_hour(now: datetime.datetime) -> int:
@@ -119,13 +129,20 @@ def events(canal: dict[str, Any]) -> list[dict[str, str]]:
     sources = canal.get("sources") or {}
     if not str(sources.get("pull_requests", "")).startswith("fog"):
         for b in canal.get("boats") or []:
-            if b.get("stage") == "shipped" or b.get("routine"):
+            if b.get("stage") == "shipped":
                 continue
             ref = f'{b.get("repo")} #{b.get("number")}'
+            if b.get("routine"):
+                # Routine updates only speak up when one is stuck. Waiting is normal for them.
+                if b.get("checks") == "red":
+                    out.append({"key": f"red:{ref}", "who": "bumper", "text": f"checks failed on the routine update {ref}"})
+                continue
             if b.get("checks") == "red":
                 out.append({"key": f"red:{ref}", "who": "sparks", "text": f"checks failed on {ref}"})
-            elif b.get("checks") == "approval" or b.get("stage") == "ready":
-                out.append({"key": f"you:{ref}", "who": "quill", "text": f"{ref} is waiting for your yes"})
+            elif b.get("checks") == "approval":
+                out.append({"key": f"you:{ref}", "who": "sparks", "text": f"{ref} is waiting for you to approve its checks"})
+            elif b.get("stage") == "ready":
+                out.append({"key": f"you:{ref}", "who": "sparks", "text": f"{ref} passed its checks and is waiting for your yes"})
     drawer = canal.get("drawer") or {}
     if drawer.get("state") != "fog":
         n = len(drawer.get("entries") or [])
@@ -162,7 +179,7 @@ def decide(canal: dict[str, Any], now: datetime.datetime, state: dict[str, Any],
         return None, st
     st["seen"] += [e["key"] for e in fresh]
     st["posts"] += 1
-    who = fresh[0]["who"] if len({e["who"] for e in fresh}) == 1 else "quill"
+    who = fresh[0]["who"] if len(fresh) == 1 else "quill"  # Quill speaks only when several land together
     lines = [e["text"] for e in fresh[:6]]
     if len(fresh) > 6:
         lines.append(f"and {len(fresh) - 6} more")
@@ -170,20 +187,26 @@ def decide(canal: dict[str, Any], now: datetime.datetime, state: dict[str, Any],
     return {"username": VOICES[who], "content": text[:1800], "allowed_mentions": {"parse": []}}, st
 
 
-def daily_line(canal: dict[str, Any]) -> str:
+def greeting(now: datetime.datetime) -> str:
+    h = local_hour(now)
+    return "Morning." if h < 12 else "Afternoon." if h < 18 else "Evening."
+
+
+def daily_line(canal: dict[str, Any], now: datetime.datetime | None = None) -> str:
     """Quill's one short line a day. Counts only; says plainly when something cannot be seen."""
     f = facts(canal)
+    hi = greeting(now or datetime.datetime.now(datetime.timezone.utc))
     if f["unreadable"]:
-        return "Morning. I cannot see " + " or ".join(f["unreadable"]) + " right now, so I will not guess."
+        return hi + " I cannot see " + " or ".join(f["unreadable"]) + " right now, so I will not guess."
     waiting, failed = len(f["need_you"]), len(f["failed_checks"])
     if not waiting and not failed:
-        return f"Morning. Quiet house: nothing waiting for you and no failed checks. {f['shipped']} shipped in the last day."
+        return f"{hi} Quiet house: nothing waiting for you and no failed checks. {f['shipped']} shipped in the last day."
     parts = []
     if waiting:
         parts.append(f"{waiting} waiting for your yes")
     if failed:
         parts.append(f"{failed} with failed checks")
-    return "Morning. " + ", ".join(parts) + f". {f['shipped']} shipped in the last day."
+    return hi + " " + ", ".join(parts) + f". {f['shipped']} shipped in the last day."
 
 
 def daily_due(now: datetime.datetime, state: dict[str, Any], gaming: bool) -> bool:
@@ -216,7 +239,7 @@ def run(canal: dict[str, Any], env: dict[str, str], now: datetime.datetime, post
     if test:
         if not hook:
             return "no webhook, nothing posted"
-        body = {"username": "Quill", "content": "Test from the lock house, nothing is wrong.", "allowed_mentions": {"parse": []}}
+        body = with_face({"username": "Quill", "content": "Test from the lock house, nothing is wrong.", "allowed_mentions": {"parse": []}}, env)
         try:
             sender(hook, body)
         except (urllib.error.URLError, OSError):
@@ -229,7 +252,7 @@ def run(canal: dict[str, Any], env: dict[str, str], now: datetime.datetime, post
     live = bool(post and env.get("LOCKKEEPER_VOICE_ON") == "1" and hook)
     today = now.astimezone(datetime.timezone.utc).date().isoformat()
     if daily_due(now, state, gaming):
-        msg = {"username": "Quill", "content": daily_line(canal), "allowed_mentions": {"parse": []}}
+        msg = with_face({"username": "Quill", "content": daily_line(canal, now), "allowed_mentions": {"parse": []}}, env)
         if not live:
             return f"would post as Quill: {msg['content']}"
         try:
@@ -242,6 +265,7 @@ def run(canal: dict[str, Any], env: dict[str, str], now: datetime.datetime, post
         save_state(state_path, st)
         return "posted as Quill (daily line)"
     msg, st = decide(canal, now, state, cap, gaming)
+    msg = with_face(msg, env) if msg else msg
     st["daily_day"] = state.get("daily_day")
     if msg is None:
         if live:
