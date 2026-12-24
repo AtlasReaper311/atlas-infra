@@ -117,7 +117,7 @@ class RamoneStateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             env = {"LOCKKEEPER_PRESENCE_FILE": self.file(tmp, "p.json", {"mood": "tool", "surface": "discord", "tool": "send_email", "at": NOW.timestamp() - 3, "ttl": 6})}
             out = home.build(env, NOW)
-        self.assertEqual(out["ramone_activity"], "using a tool")
+        self.assertEqual(out["ramone_activity"], "using_tool")
         self.assertNotIn("discord", json.dumps(out))
         self.assertNotIn("send_email", json.dumps(out))
 
@@ -128,6 +128,8 @@ class RamoneStateTests(unittest.TestCase):
             self.assertIsNone(home.build(old, NOW)["ramone_activity"])
             self.assertIsNone(home.build(odd, NOW)["ramone_activity"])
             self.assertIsNone(home.build({}, NOW)["ramone_activity"])
+            waiting = {"LOCKKEEPER_PRESENCE_FILE": self.file(tmp, "c.json", {"mood": "waiting", "at": NOW.timestamp(), "ttl": 6})}
+            self.assertIsNone(home.build(waiting, NOW)["ramone_activity"])
 
     def test_mood_is_the_word_ramone_chose_while_fresh(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

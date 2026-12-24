@@ -69,7 +69,7 @@ def pc_gaming(env: dict[str, str], now: datetime.datetime) -> bool | None:
     return raw["mode"] == "gaming"
 
 
-ACTIVITIES = {"rest": "resting", "listening": "listening", "thinking": "thinking", "speaking": "speaking", "tool": "using a tool", "waiting": "waiting"}
+ACTIVITIES = {"rest": "resting", "listening": "listening", "thinking": "thinking", "speaking": "speaking", "tool": "using_tool"}   # anything else (waiting, warning, offline) is unknown
 FEELING_FRESH_HOURS = 6
 
 
