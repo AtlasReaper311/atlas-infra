@@ -309,6 +309,12 @@ class CrateNoteTests(unittest.TestCase):
         self.assertIn("author", real[0])
         self.assertEqual(set(f), {"files", "additions", "deletions", "base", "from_fork"})
 
+    def test_dusty_shelf_only_suggests(self):
+        html = (__import__("pathlib").Path(spine.__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("Dusty shelf", html)
+        self.assertIn("Nothing here is closed or changed", html)
+        self.assertIn("I cannot see this", html)
+
     def test_page_note_never_claims_safe(self):
         html = (__import__("pathlib").Path(spine.__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn("What is this, and is it safe?", html)

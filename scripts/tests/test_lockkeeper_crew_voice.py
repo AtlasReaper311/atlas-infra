@@ -134,6 +134,25 @@ class VoiceTests(unittest.TestCase):
             self.assertEqual(cv.run(canal(), env, nine, True, lambda h, b: sent.append(b)), "nothing to post")
             self.assertEqual(len(sent), 1)
 
+    def test_each_kind_speaks_as_its_own_crew_member(self):
+        self.assertEqual(cv.decide(canal([boat(7)]), NOON, OLD)[0]["username"], "Sparks")
+        self.assertEqual(cv.decide(canal([boat(7, routine=True)]), NOON, OLD)[0]["username"], "Bumper")
+        self.assertIsNone(cv.decide(canal([boat(7, "approval", routine=True)]), NOON, OLD)[0])
+        self.assertEqual(cv.decide(canal(drawer={"state": "ok", "entries": [{}]}), NOON, OLD)[0]["username"], "Ramone")
+        crew = {"available": True, "jobs": {"known": True, "failed": ["x"]}}
+        self.assertEqual(cv.decide(canal(crew=crew), NOON, OLD)[0]["username"], "Tick")
+        self.assertEqual(cv.decide(canal([boat(7), boat(8)]), NOON, OLD)[0]["username"], "Quill")
+
+    def test_greeting_matches_london_time_and_pictures_are_public_urls(self):
+        at = lambda h: datetime.datetime(2026, 12, 24, h, 0, tzinfo=datetime.timezone.utc)
+        self.assertEqual((cv.greeting(at(9)), cv.greeting(at(13)), cv.greeting(at(19))), ("Morning.", "Afternoon.", "Evening."))
+        body = cv.with_face({"username": "Sparks"}, {})
+        self.assertTrue(body["avatar_url"].startswith("https://raw.githubusercontent.com/AtlasReaper311/atlas-infra/main/"))
+        self.assertTrue(body["avatar_url"].endswith("/sparks.png"))
+        self.assertNotIn("avatar_url", cv.with_face({"username": "Sparks"}, {"LOCKKEEPER_AVATAR_BASE": ""}))
+        for name in cv.VOICES.values():
+            self.assertTrue((__import__("pathlib").Path(cv.__file__).parents[2] / "docs" / "lockkeeper" / "avatars" / f"{name.lower()}.png").exists())
+
     def test_daily_line_does_not_claim_calm_when_blind(self):
         self.assertIn("cannot see", cv.daily_line(canal(pr="fog: x")))
 
