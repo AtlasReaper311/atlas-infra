@@ -179,6 +179,6 @@ Crew voice, colours: each post is a Discord embed. The bar is the member's coat 
 Ramone's character and room show the real assistant. The reader writes one more block, `ramone`, with only three fields: `running` (true, false or unknown), `state` (busy, idle or unknown) and `gaming` (true, false or unknown). Where they come from:
 
 - `gaming`: whether any `--gaming-file` marker file exists (only existence is checked; the file is never opened). With none configured it is unknown.
-- `running` and `state`: an optional `--ramone-file` JSON that Core writes with only `running` (true or false) and `state` (busy or idle). Every other key is dropped. Without it they are unknown and Ramone is shown greyed out as "cannot see", never as resting.
+- `running` and `state`: an optional `--ramone-file` JSON that Core writes with `written_at`, `running` (true or false) and `state` (busy or idle). Every other key is dropped, and a file with no `written_at`, or one older than 3 minutes, is ignored so an old file never looks current. Without it they are unknown and Ramone is shown greyed out as "cannot see", never as resting.
 
 Nothing about what he says or to whom is read. The House alarm (estate status and failed-jobs list from atlas-notify) is a lamp in his room, labelled, and the Discord webhook uses the same name so it cannot be mistaken for him.

@@ -158,11 +158,25 @@ def read_jobs(path: Path | None) -> dict[str, Any] | None:
     return {"known": True, "total": len([r for r in rows if isinstance(r, dict)]), "running": running[:4], "failed": failed[:6], "failed_info": failed_info[:6]}
 
 
-def read_ramone(path: Path | None, gaming_files: list[Path]) -> dict[str, Any]:
+RAMONE_STALE_SECONDS = 180
+
+
+def _fresh(value: Any, now: datetime.datetime) -> bool:
+    """True only for a written_at that is recent. A missing, odd or old time means the file is not trusted."""
+    try:
+        moment = datetime.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=datetime.timezone.utc)
+    return -60 <= (now - moment).total_seconds() <= RAMONE_STALE_SECONDS
+
+
+def read_ramone(path: Path | None, gaming_files: list[Path], now: datetime.datetime | None = None) -> dict[str, Any]:
     """Ramone's real signals, nothing else. running: true, false or None (unknown). state: busy, idle or unknown.
     gaming: true when any Gaming Mode marker file exists, false when files are configured and none exist,
     None when none are configured. Only existence of the marker files is checked; they are never read.
-    The optional status file is written by Core and may hold running and state. Any other key is dropped."""
+    The optional status file is written by Core and holds written_at, running and state; a missing or old (over 3 minutes) written_at means it is ignored. Any other key is dropped."""
     running: bool | None = None
     state = "unknown"
     if path is not None:
@@ -170,7 +184,7 @@ def read_ramone(path: Path | None, gaming_files: list[Path]) -> dict[str, Any]:
             data = _load(path)
         except (OSError, ValueError):
             data = None
-        if isinstance(data, dict):
+        if isinstance(data, dict) and _fresh(data.get("written_at"), now or datetime.datetime.now(datetime.timezone.utc)):
             if isinstance(data.get("running"), bool):
                 running = data["running"]
             if data.get("state") in {"busy", "idle"}:
@@ -193,7 +207,7 @@ def build_state(sessions_dir: Path, jobs_file: Path | None, reporter: str = "not
         "sessions": read_sessions(sessions_dir, alive),
         "jobs": jobs if jobs is not None else {"known": False, "total": 0, "running": [], "failed": []},
         "reporter": {"state": reporter if reporter in {"running", "idle", "not_scheduled"} else "not_scheduled"},
-        "ramone": read_ramone(ramone_file, gaming_files or []),
+        "ramone": read_ramone(ramone_file, gaming_files or [], moment),
     }
 
 

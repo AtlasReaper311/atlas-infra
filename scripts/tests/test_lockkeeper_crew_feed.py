@@ -134,7 +134,7 @@ class CrewFeedTests(unittest.TestCase):
 
     def test_ramone_block_has_only_running_state_and_gaming_and_never_reads_marker_files(self) -> None:
         status = self.dir / "ramone.json"
-        status.write_text(json.dumps({"running": True, "state": "busy", "last_message": "private words", "user": "x"}), encoding="utf-8")
+        status.write_text(json.dumps({"written_at": datetime.datetime.now(datetime.timezone.utc).isoformat(), "running": True, "state": "busy", "last_message": "private words", "user": "x"}), encoding="utf-8")
         marker = self.dir / "gaming.lock"
         marker.write_text("private marker contents", encoding="utf-8")
         got = crew_feed.read_ramone(status, [marker])
@@ -149,8 +149,18 @@ class CrewFeedTests(unittest.TestCase):
         bad.write_text("{nope", encoding="utf-8")
         self.assertEqual(crew_feed.read_ramone(bad, []), {"running": None, "state": "unknown", "gaming": None})
         down = self.dir / "down.json"
-        down.write_text(json.dumps({"running": False, "state": "busy"}), encoding="utf-8")
+        down.write_text(json.dumps({"written_at": datetime.datetime.now(datetime.timezone.utc).isoformat(), "running": False, "state": "busy"}), encoding="utf-8")
         self.assertEqual(crew_feed.read_ramone(down, [])["state"], "unknown")
+
+    def test_old_or_undated_ramone_file_is_not_trusted(self) -> None:
+        now = datetime.datetime(2026, 12, 24, 12, 0, tzinfo=datetime.timezone.utc)
+        f = self.dir / "r.json"
+        f.write_text(json.dumps({"running": True, "state": "busy"}), encoding="utf-8")
+        self.assertEqual(crew_feed.read_ramone(f, [], now)["running"], None)
+        f.write_text(json.dumps({"written_at": "2026-12-24T11:50:00+00:00", "running": True, "state": "busy"}), encoding="utf-8")
+        self.assertEqual(crew_feed.read_ramone(f, [], now), {"running": None, "state": "unknown", "gaming": None})
+        f.write_text(json.dumps({"written_at": "2026-12-24T11:59:00+00:00", "running": True, "state": "busy"}), encoding="utf-8")
+        self.assertEqual(crew_feed.read_ramone(f, [], now)["state"], "busy")
 
     def test_ramone_block_survives_the_page_validator_and_junk_is_dropped(self) -> None:
         now = datetime.datetime(2026, 12, 24, 10, 0, tzinfo=datetime.timezone.utc)
