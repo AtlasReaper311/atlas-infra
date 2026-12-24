@@ -1,0 +1,162 @@
+from __future__ import annotations
+
+import base64
+import datetime as dt
+import importlib.util
+import json
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lockkeeper import home, server  # noqa: E402
+
+HA_DIR = Path(__file__).resolve().parents[1] / "lockkeeper" / "ha"
+NOW = dt.datetime(2026, 12, 24, 23, 5, tzinfo=dt.timezone.utc)
+
+
+def load_export():
+    spec = importlib.util.spec_from_file_location("lockkeeper_home_export", HA_DIR / "lockkeeper_home_export.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def write(tmp: str, payload: dict, age_seconds: int = 30) -> dict[str, str]:
+    path = Path(tmp) / "home.json"
+    path.write_text(json.dumps({**payload, "written_at": (NOW - dt.timedelta(seconds=age_seconds)).timestamp()}), encoding="utf-8")
+    return {"LOCKKEEPER_HOME_FILE": str(path)}
+
+
+FULL = {
+    "at_home": True, "gaming": False,
+    "lights": {"main": {"on": True, "level": 80}, "floor": {"on": False, "level": 0}, "tv": {"on": True, "level": 140}},
+    "music": {"playing": True, "title": "A" * 200, "artist": "Band\x00\nName"},
+    "ramone_mood": "calm",
+}
+
+
+class BuildTests(unittest.TestCase):
+    def test_full_file_gives_the_agreed_shape(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = home.build(write(tmp, FULL), NOW)
+        self.assertEqual((out["schema"], out["stale"], out["age_min"], out["at_home"], out["gaming"]), (1, False, 0, True, False))
+        self.assertEqual(out["lights"], {"main": {"on": True, "level": 80}, "floor": {"on": False}, "tv": {"on": True, "level": 100}})
+        self.assertEqual(len(out["music"]["title"]), 80)
+        self.assertEqual(out["music"]["artist"], "Band  Name")
+        self.assertEqual((out["ramone_mood"], out["occasion"]), ("calm", None))
+
+    def test_missing_unreadable_and_not_configured_are_all_unknown(self) -> None:
+        for env in ({}, {"LOCKKEEPER_HOME_FILE": "/nope/missing.json"}):
+            out = home.build(env, NOW)
+            self.assertEqual((out["stale"], out["at_home"], out["gaming"], out["lights"], out["music"], out["ramone_mood"]), (True, None, None, {}, None, None))
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "x.json"
+            bad.write_text("{not json", encoding="utf-8")
+            self.assertTrue(home.build({"LOCKKEEPER_HOME_FILE": str(bad)}, NOW)["stale"])
+
+    def test_old_file_makes_everything_unknown_but_keeps_its_age(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = home.build(write(tmp, FULL, age_seconds=600), NOW)
+        self.assertEqual((out["stale"], out["age_min"], out["at_home"], out["lights"], out["music"]), (True, 10, None, {}, None))
+
+    def test_bad_values_become_unknown_not_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = home.build(write(tmp, {"at_home": "yes", "gaming": 1, "lights": {"main": {"on": "x"}, "floor": 5}, "music": {"playing": "x"}, "ramone_mood": "furious"}), NOW)
+        self.assertEqual((out["at_home"], out["gaming"], out["lights"], out["music"], out["ramone_mood"]), (None, None, {}, None, None))
+
+    def test_paused_music_has_no_title(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = home.build(write(tmp, {"music": {"playing": False, "title": "secret", "artist": "x"}}), NOW)
+        self.assertEqual(out["music"], {"playing": False})
+
+    def test_birthday_comes_from_private_settings_and_the_date_is_not_returned(self) -> None:
+        env = {"LOCKKEEPER_BIRTHDAY": "12-24"}
+        out = home.build(env, NOW)
+        self.assertEqual(out["occasion"], "birthday")
+        self.assertNotIn("12-24", json.dumps(out))
+        self.assertIsNone(home.build({"LOCKKEEPER_BIRTHDAY": "06-01"}, NOW)["occasion"])
+        self.assertIsNone(home.build({"LOCKKEEPER_BIRTHDAY": "garbage"}, NOW)["occasion"])
+
+
+class ExportScriptTests(unittest.TestCase):
+    def test_script_writes_only_known_keys_and_decodes_one_argument(self) -> None:
+        mod = load_export()
+        payload = {**FULL, "extra": "no", "music": {"playing": True, "title": "x'; rm -rf / #", "artist": None}}
+        arg = base64.b64encode(json.dumps(payload).encode()).decode()
+        with tempfile.TemporaryDirectory() as tmp:
+            mod.OUT = str(Path(tmp) / "out.json")
+            self.assertEqual(mod.main(["x", arg]), 0)
+            data = json.loads(Path(mod.OUT).read_text(encoding="utf-8"))
+        self.assertEqual(set(data), {"at_home", "gaming", "lights", "music", "ramone_mood", "written_at"})
+        self.assertEqual(data["music"]["title"], "x'; rm -rf / #")
+
+    def test_script_refuses_garbage(self) -> None:
+        mod = load_export()
+        self.assertEqual(mod.main(["x"]), 1)
+        self.assertEqual(mod.main(["x", "###"]), 1)
+
+
+try:
+    import jinja2
+except ImportError:  # pragma: no cover
+    jinja2 = None
+
+
+@unittest.skipIf(jinja2 is None, "jinja2 not installed")
+class TemplateTests(unittest.TestCase):
+    """Render the Home Assistant payload template with stand-in states and check the file the house would read."""
+
+    def render(self, states: dict[str, tuple[str, dict]]) -> dict:
+        import yaml  # noqa: PLC0415
+
+        pkg = yaml.safe_load((HA_DIR / "lockkeeper_home_export.yaml").read_text(encoding="utf-8"))
+        template = pkg["automation"][0]["action"][0]["data"]["payload"]
+        env = jinja2.Environment()
+        env.filters["to_json"] = lambda v: json.dumps(v)
+        env.filters["base64_encode"] = lambda v: base64.b64encode(v.encode()).decode()
+        env.globals["none"] = None
+        env.globals["states"] = lambda e: states.get(e, ("unavailable", {}))[0]
+        env.globals["state_attr"] = lambda e, a: states.get(e, ("unavailable", {}))[1].get(a)
+        raw = env.from_string(template).render().strip()
+        return json.loads(base64.b64decode(raw))
+
+    def test_template_matches_what_the_script_and_house_expect(self) -> None:
+        out = self.render({
+            "person.atlas": ("home", {}), "media_player.bedroom_atlas_space_xbox": ("off", {}),
+            "media_player.spotify_atlas": ("playing", {"media_title": "Song", "media_artist": "Band"}),
+            "light.smart_led_bulb": ("on", {"brightness": 204}), "light.floor": ("off", {}), "light.tv_backlight_3_lite": ("unavailable", {}),
+        })
+        self.assertEqual((out["at_home"], out["gaming"]), (True, False))
+        self.assertEqual(out["lights"]["main"], {"on": True, "level": 80})
+        self.assertFalse(out["lights"]["floor"]["on"])
+        self.assertIsNone(out["lights"]["tv"])
+        self.assertEqual(out["music"], {"playing": True, "title": "Song", "artist": "Band"})
+        self.assertIsNone(out["ramone_mood"])
+
+    def test_everything_unavailable_is_unknown(self) -> None:
+        out = self.render({})
+        self.assertEqual((out["at_home"], out["gaming"], out["music"]), (None, None, None))
+
+
+class EndpointTests(unittest.TestCase):
+    def test_api_home_is_served_read_only(self) -> None:
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(lambda: {}))
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            base = f"http://127.0.0.1:{httpd.server_address[1]}"
+            data = json.loads(urllib.request.urlopen(base + "/api/home", timeout=5).read())
+            self.assertEqual((data["schema"], data["stale"], data["at_home"]), (1, True, None))
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(urllib.request.Request(base + "/api/home", method="POST"), timeout=5)
+            self.assertEqual(ctx.exception.code, 405)
+        finally:
+            httpd.shutdown()
+
+
+if __name__ == "__main__":
+    unittest.main()

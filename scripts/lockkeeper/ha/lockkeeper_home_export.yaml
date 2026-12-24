@@ -1,0 +1,38 @@
+# DRAFT, not installed. Copy to /config/packages/ with lockkeeper_home_export.py in /config, run check_config, reload.
+# Writes /config/lockkeeper_home_state.json for the lock house (read only direction, no token leaves Home Assistant).
+# Entity choices below are the current names in this house; main is the office bulb, floor the floor lamp, tv the TV backlight.
+# gaming is true only while the Xbox is on. The PC's Gaming Mode has no flag Home Assistant can read yet, so it is left out.
+# ramone_mood has no source yet and is always unknown.
+shell_command:
+  lockkeeper_home_export: "python3 /config/lockkeeper_home_export.py {{ payload }}"
+
+automation:
+  - id: lockkeeper_home_export_tick
+    alias: "Lock house home export"
+    mode: queued
+    max: 3
+    trigger:
+      - platform: time_pattern
+        minutes: "/1"
+      - platform: state
+        entity_id:
+          - person.atlas
+          - light.smart_led_bulb
+          - light.floor
+          - light.tv_backlight_3_lite
+          - media_player.spotify_atlas
+          - media_player.bedroom_atlas_space_xbox
+    action:
+      - service: shell_command.lockkeeper_home_export
+        data:
+          payload: >-
+            {% set person = states('person.atlas') %}
+            {% set xbox = states('media_player.bedroom_atlas_space_xbox') %}
+            {% set sp = states('media_player.spotify_atlas') %}
+            {% set data = {
+              "at_home": (person == 'home') if person in ['home', 'not_home'] else none,
+              "gaming": (xbox not in ['off', 'unavailable', 'unknown']) if xbox not in ['unavailable', 'unknown'] else none,
+              "lights": {"main": ({"on": states('light.smart_led_bulb') == 'on', "level": ((state_attr('light.smart_led_bulb', 'brightness') | float(255)) / 255 * 100) | round(0) | int} if states('light.smart_led_bulb') in ['on', 'off'] else none), "floor": ({"on": states('light.floor') == 'on', "level": ((state_attr('light.floor', 'brightness') | float(255)) / 255 * 100) | round(0) | int} if states('light.floor') in ['on', 'off'] else none), "tv": ({"on": states('light.tv_backlight_3_lite') == 'on', "level": ((state_attr('light.tv_backlight_3_lite', 'brightness') | float(255)) / 255 * 100) | round(0) | int} if states('light.tv_backlight_3_lite') in ['on', 'off'] else none)},
+              "music": {"playing": sp == 'playing', "title": state_attr('media_player.spotify_atlas', 'media_title'), "artist": state_attr('media_player.spotify_atlas', 'media_artist')} if sp not in ['unavailable', 'unknown'] else none,
+              "ramone_mood": none } %}
+            {{ data | to_json | base64_encode }}

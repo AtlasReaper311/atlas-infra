@@ -374,3 +374,10 @@ The updater runs from a scheduled `pythonw.exe`, which has no console. `CREATE_N
 `/api/weather` serves the real weather from Open-Meteo (no key, no account). Each machine fetches for itself every 20 minutes and keeps a small cache file, so the house keeps its weather when the other machine or Home Assistant is down. The reply gives condition, temperature, feels-like, wind and gusts, humidity, rain in the last hour, sunrise and sunset, the time it was read, its age in minutes, a `stale` flag (set after 60 minutes without a good reading) and the moon phase, which is computed from the date and needs no source.
 
 The position comes from one local file named by `LOCKKEEPER_WEATHER_CONFIG`, holding `{"latitude": ..., "longitude": ...}`. It is rounded to one decimal place on load (town level), and it lives outside the repository. It is never logged, never written to the cache and never served. With no file the endpoint reports `{"state": "unknown", "reason": "not_configured"}` and the house makes no request to Open-Meteo. `LOCKKEEPER_WEATHER_CACHE` names the cache file; without it the reading is kept in memory only.
+
+## Home view
+
+`/api/home` is read only and tells the page what the real home is doing: whether Atlas is home, whether they are gaming, the main (office), floor and tv lights with their level, whether music is playing with its title and artist (80 characters at most), Ramone's mood, and an occasion. Every field is optional and null means unknown. The house reads one file named by `LOCKKEEPER_HOME_FILE`, which Home Assistant writes through `scripts/lockkeeper/ha/lockkeeper_home_export.yaml` and `.py` (one base64 argument, only known keys written, no token leaves Home Assistant). A missing, unreadable or older than five minutes file means everything is unknown. The birthday lives only in the machine's private settings as `LOCKKEEPER_BIRTHDAY` (MM-DD), never in this repository, and the API only ever says `"birthday"` on the day.
+
+Not wired yet: the PC's Gaming Mode (no flag Home Assistant can read, so `gaming` follows the Xbox only) and Ramone's mood (no source, always unknown).
+
