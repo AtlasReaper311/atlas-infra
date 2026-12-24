@@ -50,7 +50,7 @@ def weather(status: dict[str, Any] | None) -> dict[str, str]:
     return {"kind": kind, "label": label, "detail": "; ".join(str(r) for r in reasons)[:300], "source": "atlas-notify /notify/status"}
 
 
-def summarise_checks(check_runs: Any, combined: Any) -> str:
+def summarise_checks(check_runs: Any, combined: Any) -> str:  # kept for callers that only have check runs
     """Fold check runs and legacy statuses into green, red, pending or unknown."""
     runs = check_runs.get("check_runs") if isinstance(check_runs, dict) else None
     if runs is None:
@@ -158,7 +158,7 @@ def build_canal(fetch: Fetcher = http_json, env: dict[str, str] | None = None, n
     clock = stamp[11:16]
     problem = pulls.get("problem")
     prs = ("fog: " + problem if problem else "fog") if not pulls["ok"] else (
-        f"ok, checks looked at for {pulls['looked_at']} of {pulls['total_open']} open"
+        f"ok, checks looked up for {pulls['looked_at']} of {pulls['total_open']} open changes ({pulls.get('drafts', 0)} drafts skipped)"
         + ("" if token else ", public repositories only")
         + (f". Note: {problem}" if problem else "")
     )

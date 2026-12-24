@@ -38,9 +38,12 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <script>
 const FORCE_DEMO=/*FORCE_DEMO*/false;
 const $=s=>document.querySelector(s);
-const LOCKS=[{k:"waiting",n:"Waiting",d:"not started yet"},{k:"checking",n:"Being checked",d:"automatic tests running"},{k:"ready",n:"Ready for you",d:"needs your yes"},{k:"shipped",n:"Shipped today",d:"done in the last day"}];
+const LOCKS=[{k:"waiting",n:"Waiting",d:"drafts, not ready yet",more:"waiting"},{k:"checking",n:"Being checked",d:"",more:"being checked"},{k:"ready",n:"Ready to merge",d:"",more:"ready"},{k:"shipped",n:"Shipped today",d:"merged in the last day",more:"shipped"}]
+function lockNote(k,items){if(k==="waiting"||k==="shipped")return LOCKS.find(l=>l.k===k).d;if(k==="ready"){const r=items.filter(b=>b.routine).length,p=items.length-r;return !items.length?"all checks passed":[p?p+" need your yes":"",r?r+" routine, can wait":""].filter(Boolean).join(", ");}const c={};items.forEach(b=>{const w=b.checks==="approval"?"waiting for your approval":b.checks==="red"?"failed":b.checks==="pending"?"running":b.checks==="unknown"?(b.checks_failed?"could not look":b.checks_seen?"no checks found":"not looked at"):"passed";c[w]=(c[w]||0)+1;});return Object.entries(c).map(([w,n])=>n+" "+w).join(", ")||"no changes";};
 const PARTIAL="Only automatic workflow checks and commit statuses are visible here. Checks from outside apps are not seen.";
-const CHECKS={green:"All checks passed.",red:"A check failed.",pending:"Checks are still running.",unknown:"Checks have not been looked at yet."};
+const CHECKS={green:"All checks passed.",red:"A check failed.",pending:"Checks are still running.",approval:"Its automatic checks are waiting for you to approve running them. Open it on GitHub and press Approve and run.",unknown:"Checks have not been looked at yet."};
+function checkText(b){if(b.stage==="waiting")return "A draft, so checks are not looked at.";if(b.stage==="shipped")return "Merged.";if(b.checks==="unknown"){if(b.checks_failed)return "I could not look up the checks for this change.";if(b.checks_seen)return "No automatic checks were found for this change.";}return CHECKS[b.checks]||"";}
+function isNeed(b){return b.checks==="approval"||(b.stage==="ready"&&!b.routine);}
 let M=null,mode="live";
 /* ---------- example data (labelled on screen) ---------- */
 function demoModel(kind){
@@ -66,7 +69,7 @@ function demoModel(kind){
 /* ---------- words ---------- */
 function summary(m){
  const open=m.boats.filter(b=>b.stage!=="shipped"),sh=m.boats.filter(b=>b.stage==="shipped");
- const failed=open.filter(b=>b.checks==="red"&&!b.routine),needs=open.filter(b=>b.stage==="ready"&&!b.routine);
+ const failed=open.filter(b=>b.checks==="red"&&!b.routine),needs=open.filter(isNeed);
  const routineReady=open.filter(b=>b.routine&&b.stage==="ready").length,routineAll=open.filter(b=>b.routine).length;
  const chk=open.filter(b=>b.stage==="checking").length,wait=open.filter(b=>b.stage==="waiting").length;
  return {open,sh,failed,needs,routineReady,routineAll,chk,wait};
@@ -82,7 +85,7 @@ function words(m){const s=summary(m),w=m.weather.kind,h=$("#head"),p=$("#sub");
  p.textContent=(bits.length?bits.join(". ")+". ":"Nothing is moving right now. ")+"Last checked "+m.read_at+".";
  const gp=(m.problems||[]).find(x=>x.source==="github");if(m.sources&&String(m.sources.pull_requests).startsWith("fog"))p.textContent+=" I could not read GitHub"+(gp?": "+gp.text:".")+" The boats are hidden, not gone.";else if(gp)p.textContent+=" "+gp.text;
  const cap=innerWidth<700?1:2;const cards=[...s.failed.map(b=>[b,"bad"]),...s.needs.map(b=>[b,""])];
- $("#cards").replaceChildren(...cards.slice(0,cap).map(([b,c])=>{const e=document.createElement("button");e.className="lantern "+c;e.innerHTML='<i class="bulb"></i><span><h2></h2><small></small></span>';e.querySelector("h2").textContent=b.title;e.querySelector("small").textContent=b.repo+" #"+b.number+". "+(c?CHECKS.red:"All checks passed. Waiting for your yes on GitHub.");e.onclick=()=>openItems(b.title,[b]);return e;}),...(cards.length>cap?[Object.assign(document.createElement("button"),{className:"lantern",innerHTML:'<i class="bulb" style="background:#aaa9a0;box-shadow:none;animation:none"></i><span><h2>+'+(cards.length-cap)+' more</h2><small>Tap to see them</small></span>',onclick:()=>openItems("Waiting for you",cards.map(x=>x[0]))})]:[]));
+ $("#cards").replaceChildren(...cards.slice(0,cap).map(([b,c])=>{const e=document.createElement("button");e.className="lantern "+c;e.innerHTML='<i class="bulb"></i><span><h2></h2><small></small></span>';e.querySelector("h2").textContent=b.title;e.querySelector("small").textContent=b.repo+" #"+b.number+". "+(c?CHECKS.red:b.checks==="approval"?"Waiting for you to approve its checks. Open it on GitHub and press Approve and run.":"All checks passed. Waiting for your yes on GitHub.");e.onclick=()=>openItems(b.title,[b]);return e;}),...(cards.length>cap?[Object.assign(document.createElement("button"),{className:"lantern",innerHTML:'<i class="bulb" style="background:#aaa9a0;box-shadow:none;animation:none"></i><span><h2>+'+(cards.length-cap)+' more</h2><small>Tap to see them</small></span>',onclick:()=>openItems("Waiting for you",cards.map(x=>x[0]))})]:[]));
 }
 /* ---------- sheets ---------- */
 function sheet(title,sub,nodes){$("#st").textContent=title;$("#ss").textContent=sub||"";$("#sb").replaceChildren(...nodes);$("#sheet").classList.add("open");}
@@ -90,7 +93,7 @@ function row(html){const d=document.createElement("div");d.className="row";d.inn
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function safeUrl(u){return /^https:\/\/github\.com\//.test(u||"")?u:null}
 function openItems(title,items){const lock=Object.fromEntries(LOCKS.map(l=>[l.k,l.n]));
- sheet(title,items.length>1?items.length+" changes":"",items.slice(0,60).map(b=>{const u=safeUrl(b.url);return row(`<b>${esc(b.title)}</b><small>${esc(b.repo)} #${esc(b.number)}. ${esc(lock[b.stage])}. ${esc(CHECKS[b.checks]||"")}${b.checks_partial?" "+esc(PARTIAL):""} ${u?`<a href="${u}" target="_blank" rel="noopener noreferrer">Open on GitHub</a>`:""}</small>`)}).concat(items.length>60?[row("And "+(items.length-60)+" more.")]:[]));}
+ sheet(title,items.length>1?items.length+" changes":"",items.slice(0,60).map(b=>{const u=safeUrl(b.url);return row(`<b>${esc(b.title)}</b><small>${esc(b.repo)} #${esc(b.number)}. ${esc(lock[b.stage])}. ${esc(checkText(b))}${b.checks_partial?" "+esc(PARTIAL):""} ${u?`<a href="${u}" target="_blank" rel="noopener noreferrer">Open on GitHub</a>`:""}</small>`)}).concat(items.length>60?[row("And "+(items.length-60)+" more.")]:[]));}
 $("#pe").onclick=()=>sheet("What happened","Newest first, in plain words.",M.events.map(e=>row(`<span class="dot ${esc(e.tone)}"></span><time>${esc((e.ts||"").slice(11,16))}</time>${esc(e.text)}${e.tone==="expected"?"<small>Expected after a merge.</small>":""}`)).concat(M.events.length?[]:[row("Nothing readable yet.")]));
 $("#pd").onclick=()=>{const d=M.drawer;const n=d.state==="fog"?[row('<b style="color:var(--a)">I cannot see this.</b><small>The failed-jobs list could not be read at '+esc(d.read_at)+'. That does not mean it is empty.</small>')]:d.state==="empty"?[row('<b style="color:var(--g)">None.</b><small>Read at '+esc(d.read_at)+' and it was readable.</small>')]:d.entries.map(e=>row(`<b>${esc(e.text)}</b><small>${esc(e.detail)} Attempts: ${esc(e.attempts)}.${e.needs_you?" Needs you.":""}</small>`));sheet("Failed jobs","Jobs the estate tried to run and could not, waiting for a retry.",n);};
 $("#pm").onclick=()=>sheet("More detail","Where each part comes from.",[
@@ -120,7 +123,7 @@ const rain=Array.from({length:150},()=>({x:Math.random(),y:Math.random(),v:.6+Ma
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0);vert=W<H*.8||W<700;}
 addEventListener("resize",resize);resize();
 function layout(){const L=[],hb=$(".hud").getBoundingClientRect().bottom;
- if(!vert){const top=Math.min(H-150,Math.max(H*.56,hb+215)),cw=W/4;for(let i=0;i<4;i++)L.push({x:i*cw,w:cw,y:top-10,water:top+i*Math.min(22,H*.025)});}
+ if(!vert){const top=Math.min(H-255,Math.max(H*.52,hb+215)),cw=W/4;for(let i=0;i<4;i++)L.push({x:i*cw,w:cw,y:top-10,water:top+i*Math.min(22,H*.025)});}
  else{const top=hb+4,bh=Math.max(72,(H-top-(mode==="demo"?98:62))/4);for(let i=0;i<4;i++)L.push({x:0,w:W,y:top+i*bh,h:bh,water:top+i*bh+bh*.52});}return L;}
 function boat(x,y,w,h,col,fill,label,alpha,glow,lamp,t,above){cx.save();cx.globalAlpha=alpha;
  if(glow){const pul=reduce?.6:.5+.5*Math.sin(t/450);const g=cx.createRadialGradient(x+w/2,y,0,x+w/2,y,w*1.1);g.addColorStop(0,glow+Math.round((.3+.2*pul)*255).toString(16).padStart(2,"0"));g.addColorStop(1,glow+"00");cx.fillStyle=g;cx.fillRect(x-w,y-w*1.1,w*3,w*2.2);}
@@ -147,7 +150,7 @@ function draw(t){
   if(!vert){const fy=r.water-58,fg=cx.createLinearGradient(0,fy,0,r.water);fg.addColorStop(0,ready?"#0d2019":"#0a1626");fg.addColorStop(1,ready?"#10261f":"#0e1c2e");cx.fillStyle=fg;cx.fillRect(r.x,fy,r.w,58);cx.strokeStyle="rgba(140,190,255,.3)";cx.lineWidth=1;cx.beginPath();cx.moveTo(r.x,fy);cx.lineTo(r.x+r.w,fy);cx.stroke();}
   cx.strokeStyle=ready?"rgba(74,222,128,.55)":"rgba(140,190,255,.35)";cx.lineWidth=1.5;cx.beginPath();for(let x=r.x;x<=r.x+r.w;x+=6){const y=r.water+(reduce?0:Math.sin(x/18+t/700+i)*(1.2+busy*1.4));x===r.x?cx.moveTo(x,y):cx.lineTo(x,y);}cx.stroke();
   for(let k=0;k<5;k++){const rx=r.x+r.w*(.1+.2*k),hh=(vert?r.h*.45:(H-r.water))*.55;const g=cx.createLinearGradient(0,r.water,0,r.water+hh);g.addColorStop(0,ready?"rgba(74,222,128,.2)":"rgba(245,166,35,.14)");g.addColorStop(1,"rgba(0,0,0,0)");cx.fillStyle=g;cx.fillRect(rx+(reduce?0:Math.sin(t/500+k+i)*3),r.water+2,3,hh);}
-  const v=V[l.k],lx=vert?18:r.x+16,ly=vert?r.y+18:L[0].water-196;cx.fillStyle=ready?"#4ade80":"#f5a623";cx.font="500 11px 'IBM Plex Mono',monospace";cx.textAlign="left";cx.fillText(l.n.toUpperCase(),lx,ly);cx.fillStyle="#6a6a76";if(!vert)cx.fillText(l.d,lx,ly+16);
+  const v=V[l.k],lx=vert?18:r.x+16,ly=vert?r.y+18:L[0].water-196;cx.fillStyle=ready?"#4ade80":"#f5a623";cx.font="500 11px 'IBM Plex Mono',monospace";cx.textAlign="left";cx.fillText(l.n.toUpperCase(),lx,ly);cx.fillStyle="#6a6a76";if(!vert)cx.fillText(lockNote(l.k,M.boats.filter(b=>b.stage===l.k)).slice(0,Math.floor((r.w-24)/6.7)),lx,ly+16);
   cx.fillStyle="#aaa9a0";cx.fillText(v.total?v.total+(v.total===1?" change":" changes"):"clear",lx,ly+(vert?16:32));
   // gate
   if(i<3){if(!vert){const gx=r.x+r.w,gy=r.water-60;cx.fillStyle="#2a2f3b";cx.fillRect(gx-4,gy,8,H-gy);cx.fillStyle="#3a4150";cx.fillRect(gx-6,gy-4,12,8);const lamp=V[LOCKS[i+1].k].total?"#f5a623":"#4a4f5c";const gl=cx.createRadialGradient(gx,gy-8,0,gx,gy-8,26);gl.addColorStop(0,lamp+"aa");gl.addColorStop(1,lamp+"00");cx.fillStyle=gl;cx.fillRect(gx-26,gy-34,52,52);cx.fillStyle=lamp;cx.beginPath();cx.arc(gx,gy-8,3.5,0,7);cx.fill();const nx=L[i+1].water-r.water;if(nx>0){cx.fillStyle="rgba(140,190,255,.12)";cx.fillRect(gx+4,r.water,3,nx);}}
@@ -157,10 +160,11 @@ function draw(t){
   rowsN.forEach((rowV,ri)=>{const n=rowV.length;if(!n)return;const scale=ri?.74:1;const areaW=vert?W-120:r.w-20,ax=vert?100:r.x+10;const bw=Math.min(vert?110:150,(areaW/n)-10)*scale,bh=Math.min(32,bw*.26);
    rowV.forEach((vs,k)=>{const bx=ax+(areaW/n)*k+((areaW/n)-bw)/2+(vs.age&&!vert?vs.age*r.w*.12:0),by=(ri&&!vert?r.water-58:r.water)-bh*.55+(reduce?0:Math.sin(t/900+k+i*2)*2),alpha=(ri?.82:1)*(l.k==="shipped"?(1-(vs.age||0)*.55):1);
     if(vs.kind==="barge"){barge(bx,by,bw*1.2,bh,vs.items.length,t,alpha,ri&&!vert);hits.push({x:bx,y:by-bh,w:bw*1.2,h:bh*2.4,fn:()=>openItems(vs.items.length+" routine updates",vs.items)});}
-    else{const b=vs.b,red=b.checks==="red",need=b.stage==="ready"&&!b.routine;const col=red?"#e24b4a":need?"#4ade80":l.k==="shipped"?"#8a8a96":"#f5a623";const fill=red?"#2a1214":need?"#10281a":l.k==="shipped"?"#12161e":"#2a2412";
-     boat(bx,by,bw,bh,col,fill,(b.repo+" #"+b.number).slice(0,bw<90?13:19),alpha,red?"#e24b4a":need?"#4ade80":null,red?"flash":"",t,ri&&!vert);hits.push({x:bx-4,y:by-bh*2.2,w:bw+8,h:bh*3.6,fn:()=>openItems(b.title,[b])});}});});
-  if(v.hidden){const px=vert?24:r.x+16,py=r.water+(vert?bhOff():28);const dots=Math.min(18,v.hidden);for(let k=0;k<dots;k++){cx.fillStyle="rgba(245,166,35,.7)";cx.beginPath();cx.arc(px+k*9,py,2.5,0,7);cx.fill();}cx.fillStyle="#aaa9a0";cx.font="11px 'IBM Plex Mono',monospace";cx.textAlign="left";cx.fillText("+"+v.hidden+" more waiting here",px,py+16);hits.push({x:px-6,y:py-10,w:Math.max(160,dots*9+60),h:32,fn:()=>openItems(l.n,v.hiddenItems)});}
+    else{const b=vs.b,red=b.checks==="red",need=isNeed(b);const col=red?"#e24b4a":need?"#4ade80":l.k==="shipped"?"#8a8a96":"#f5a623";const fill=red?"#2a1214":need?"#10281a":l.k==="shipped"?"#12161e":"#2a2412";
+     boat(bx,by,bw,bh,col,fill,tag(b,bw<90?15:22),alpha,red?"#e24b4a":need?"#4ade80":null,red?"flash":"",t,ri&&!vert);hits.push({x:bx-4,y:by-bh*2.2,w:bw+8,h:bh*3.6,fn:()=>openItems(b.title,[b])});}});});
+  if(v.hidden){const px=vert?W-18:r.x+16,py=vert?r.y+18:ly+50;const txt="+"+v.hidden+" more "+l.more;cx.fillStyle="#aaa9a0";cx.font="11px 'IBM Plex Mono',monospace";cx.textAlign=vert?"right":"left";cx.fillText(txt,px,py);const tw=cx.measureText(txt).width;hits.push({x:vert?px-tw-8:px-6,y:py-14,w:tw+16,h:26,fn:()=>openItems(l.n,v.hiddenItems)});cx.textAlign="left";}
  });
+function tag(b,max){const n=" #"+b.number,r=b.repo;return r.length+n.length<=max?r+n:r.slice(0,Math.max(3,max-n.length-1))+"…"+n;}
  function bhOff(){return vert?22:28}
  if(w==="fog"){for(let i=0;i<4;i++){const fx=((reduce?0:t/40)+i*W/3)%(W*1.4)-W*.2,fy=H*.5+i*H*.08;const g=cx.createRadialGradient(fx,fy,0,fx,fy,W*.35);g.addColorStop(0,"rgba(150,160,180,.18)");g.addColorStop(1,"rgba(150,160,180,0)");cx.fillStyle=g;cx.fillRect(0,0,W,H);}}
  if(w==="storm"){cx.strokeStyle="rgba(170,190,220,.35)";cx.lineWidth=1;cx.beginPath();for(const r of rain){const y=((r.y+(reduce?0:t/1600)*r.v)%1)*H,x=r.x*W-(y*.15);cx.moveTo(x,y);cx.lineTo(x-3,y+14);}cx.stroke();if(!reduce&&Math.sin(t/1800)>.985){cx.fillStyle="rgba(220,230,255,.18)";cx.fillRect(0,0,W,H);}cx.fillStyle="rgba(226,75,74,.06)";cx.fillRect(0,0,W,H);}
