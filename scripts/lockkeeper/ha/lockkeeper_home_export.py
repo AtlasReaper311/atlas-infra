@@ -3,7 +3,7 @@
 
 Run by the lockkeeper_home_export shell command with ONE argument, a base64 encoded JSON object that Home Assistant
 built from states it already holds, so nothing from a title or name ever reaches a shell and the house never needs a
-Home Assistant token. Only the keys below are written, text is cut to 80 characters, and nothing is ever read back.
+Home Assistant token. Only the keys below are written (the file keeps the private mode mkstemp gives it: on the Docker bind mount on Windows that is readable by the house, anywhere else give the house access with the folder or the container user, not by loosening the file), text is cut to 80 characters, and nothing is ever read back.
 """
 import base64
 import json
@@ -49,8 +49,7 @@ def main(argv):
         return 1
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(OUT))
     with os.fdopen(fd, "w") as handle:
-        json.dump(clean(raw), handle)
-    os.chmod(tmp, 0o640)  # the owner and its group (the house) can read it, nobody else
+        json.dump(clean(raw), handle)
     os.replace(tmp, OUT)
     return 0
 
