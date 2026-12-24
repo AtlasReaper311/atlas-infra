@@ -438,6 +438,15 @@ class CrewAndPageTests(unittest.TestCase):
         self.assertNotIn("Mostly fine, but I", html)
 
 
+    def test_do_this_next_card_order_and_honesty(self) -> None:
+        nxt = (Path(server.__file__).parent / "static" / "js" / "next.js").read_text(encoding="utf-8")
+        order = [nxt.index(k) for k in ('"blind"', 'c.stage==="failed"', 'dr.entries', 'c.stage==="yours"', "dustyList()", 'kind:"none"')]
+        self.assertEqual(order, sorted(order), "blind, stuck, drawer, waiting for you, dusty, none")
+        self.assertIn("cannot read GitHub", nxt)
+        self.assertNotIn("minutes", nxt)  # no guessed times
+        self.assertIn('id="next"', (Path(server.__file__).parent / "static" / "index.html").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -274,3 +274,7 @@ Without `--apply` both only print what they would do and change nothing.
 ### Not tested here
 
 The Python logic is tested against real git repositories and a simulated page (restart limits, cooldown, lock, rollback, refusal, dry run, name allow-list). `systemctl`, `sudo` and `schtasks` were not run from the build environment, so the first install on each machine should be the dry run, then one manual run with `--apply`.
+
+## "Do this next" card
+
+`js/next.js` picks one thing from data the page already holds and says why. Fixed order, shown on the card: unreadable GitHub (says it cannot tell), then stuck things (a failed check, then the failed-jobs drawer), then what waits for Atlas, then drafts untouched for more than the dusty-shelf limit, then "Nothing needs doing". It never guesses a time and never claims "nothing is stuck" when the drawer cannot be read. "Show me" opens the same sheet a tap on the crate or shelf would.
