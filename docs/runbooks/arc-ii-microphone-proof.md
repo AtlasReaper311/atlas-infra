@@ -109,3 +109,25 @@ Only a receipt id moves a registry row. After a pass, a source change may set th
 `deployment_evidence.state` to `owner-confirmed` with a receipt id that points at the pasted
 output. Without that, leave it `unknown`. A fail or a run 5 hang goes into the Arc II notes as
 work, and is not a reason to edit the registry.
+
+## Recorded result: 24 Dec 2026
+
+Recorded from Atlas's report in the project thread and the collector output. Atlas wrote the pass/fail per run; the collector did not decide it.
+
+```
+Date and time (London): 2026-12-24, about 13:05 to 13:09
+Wake phrase used: ramone
+Voice proxy model name seen: qwen3.5-mtp (systemd drop-in model-alias.conf; the Home Assistant entry already uses it)
+Run 1:  pass   notes: Atlas reported pass
+Run 2:  pass   notes: satellite stayed in standby; no unprompted wake in the log
+Run 3:  pass   notes: Atlas reported pass
+Run 4:  pass   notes: silent wake returned to standby; the log shows one stream start with no transcript
+Run 5:  not run   notes: skipped on purpose; no Watch concierge request was made
+Run 6:  pass   notes: Atlas reported pass
+Collector self-trigger list was empty for runs 1 to 4: not computable. The satellite log carries no timestamps.
+Verdict: owner-reported pass for runs 1 to 4 and 6; run 5 untested; machine timing evidence not available
+```
+
+What the collector showed. Satellite log from `%LOCALAPPDATA%\Ramone\logs\ramone-satellite-*.err.log` (the process started 13:01): 4 stream starts, 3 transcripts, 7 standby lines, and every stream start preceded by a standby line. That ordering is consistent with four deliberate wakes and no self-trigger, but it carries no times, so the 5-second self-trigger test and reply gaps could not be computed. The voice proxy journal had no chat entries for the window, so these turns did not reach the model through the proxy: a time question is plausibly answered by a Home Assistant direct route. This run therefore says nothing about proxy latency.
+
+Registry: no row is changed. Setting `deployment_evidence.state` to `owner-confirmed` needs a receipt id pointing at pasted output, which this record does not provide. Two follow-ups would make the next run machine-checkable: timestamps on satellite log lines, and a model-backed question so the proxy is exercised.
