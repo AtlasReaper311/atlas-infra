@@ -8,9 +8,9 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -197,7 +197,7 @@ class StorageTests(Base):
             self.assertEqual(h.payload()["days"], [], body)
 
     def test_disk_full_keeps_memory_reports_unwritable_and_recovers(self) -> None:
-        with mock.patch.object(Path, "write_text", side_effect=OSError(28, "No space left on device")):
+        with unittest.mock.patch.object(Path, "write_text", side_effect=OSError(28, "No space left on device")):
             self.h.observe_canal(canal([boat(3, "checking", "red", failed=["CodeQL"])]))
         p = self.h.payload()
         self.assertEqual(p["store"]["state"], "unwritable")
@@ -208,7 +208,7 @@ class StorageTests(Base):
         self.assertEqual(self.day(self.reopen())["failed_checks_seen"], 1)
 
     def test_unreadable_file_reports_unwritable_not_crash(self) -> None:
-        with mock.patch.object(Path, "read_text", side_effect=PermissionError("denied")):
+        with unittest.mock.patch.object(Path, "read_text", side_effect=PermissionError("denied")):
             h = history.History(self.dir, self.clock)
         self.assertEqual(h.payload()["store"]["state"], "unwritable")
 
@@ -228,7 +228,7 @@ class StorageTests(Base):
         self.assertEqual((self.dir / history.FILE).stat().st_mtime_ns, before)
 
     def test_size_limit_drops_oldest_days_first_never_today(self) -> None:
-        with mock.patch.object(history, "MAX_BYTES", 6000):
+        with unittest.mock.patch.object(history, "MAX_BYTES", 6000):
             for n in range(60):
                 self.clock.now = START + dt.timedelta(days=n)
                 self.h.observe_canal(canal([boat(i, "checking", "red", repo=f"repo-{i}", failed=[f"check {i}"]) for i in range(8)]))
