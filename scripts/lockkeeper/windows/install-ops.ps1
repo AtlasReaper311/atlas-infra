@@ -10,7 +10,7 @@ param(
   [string]$TailscaleIp,
   [int]$Port = 8787,
   [string]$RepoRoot = (Resolve-Path "$PSScriptRoot\..\..\..").Path,
-  [string]$Python = "pythonw.exe",
+  [string]$Python = "",
   [string]$PythonCheck = "python.exe",
   [switch]$Install,
   [switch]$Remove
@@ -50,8 +50,25 @@ if ($LASTEXITCODE -ne 0) {
   exit 2
 }
 
+# Task Scheduler does not see the user's PATH, so a bare "pythonw.exe" fails there (error 0x80070002). Use full paths.
+# Default: the pythonw.exe that sits next to the python.exe checked above (no console window). -Python overrides.
+if (-not $Python) {
+  $exe = (& $PythonCheck -c "import sys; print(sys.executable)" 2>$null | Select-Object -First 1)
+  if (-not $exe -or -not (Test-Path $exe)) { Write-Host "Could not find the full path of $PythonCheck. Pass -Python with the full path of pythonw.exe."; exit 2 }
+  $windowless = Join-Path (Split-Path $exe -Parent) "pythonw.exe"
+  if (Test-Path $windowless) { $Python = $windowless }
+  else { Write-Host "No pythonw.exe next to $exe, so a console window may flash on each run. Using python.exe."; $Python = $exe }
+} elseif (-not [System.IO.Path]::IsPathRooted($Python)) {
+  $found = Get-Command $Python -ErrorAction SilentlyContinue
+  if (-not $found) { Write-Host "Could not find $Python. Pass -Python with its full path."; exit 2 }
+  $Python = $found.Source
+}
+if (-not (Test-Path $Python)) { Write-Host "$Python does not exist."; exit 2 }
+if ($Python -like "*\WindowsApps\*") { Write-Host "Warning: $Python is a Microsoft Store alias, which often fails in Task Scheduler. Prefer an installed Python and pass its full path with -Python." }
+
 $wd = "`"$RepoRoot\scripts\lockkeeper\watchdog.py`" --host $TailscaleIp --port $Port --task $ServerTask --apply"
 $up = "`"$RepoRoot\scripts\lockkeeper\updater.py`" --repo `"$RepoRoot`" --host $TailscaleIp --port $Port --task $ServerTask --apply"
+Write-Host "Python:   $Python"
 Write-Host "Watchdog: $Python $wd   (every 1 minute)"
 Write-Host "Updater:  $Python $up   (every 15 minutes)"
 if (-not $Install) { Write-Host "Dry run. Nothing created. Add -Install to create the two tasks."; exit 0 }
