@@ -249,3 +249,7 @@ Behaviour fixes in the same change: a failed refresh now shows one replaceable l
 ## "Do this next" card
 
 `js/next.js` picks one thing from data the page already holds and says why. Fixed order, shown on the card: unreadable GitHub (says it cannot tell), then stuck things (a failed check, then the failed-jobs drawer), then what waits for Atlas, then drafts untouched for more than the dusty-shelf limit, then "Nothing needs doing". It never guesses a time and never claims "nothing is stuck" when the drawer cannot be read. "Show me" opens the same sheet a tap on the crate or shelf would.
+
+## TV mode
+
+Press **T**, use the "TV mode" pill, or open the page with `#tv`. It goes full screen, enlarges the text, hides the controls, and moves a slow camera toward rooms with real activity (a crew member working or asking, a change waiting for Atlas, a failed check), staying 28 seconds on each and showing the whole house when nothing is active. The page shifts a few pixels every minute and dims slightly so nothing sits on the same pixels. It adds no polling, runs at about 15 frames a second only while on, and asks the browser to keep the screen awake where it can. With reduced motion there is no camera, only the shift. Leave with Escape, T, or a double tap or click. Workers sliding between rooms are drawn with a fourth `charSVG` argument, `"walk"`, which the art file may use.

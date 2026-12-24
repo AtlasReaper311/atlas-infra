@@ -61,3 +61,17 @@ svg [tabindex]:focus-visible>*{filter:drop-shadow(0 0 3px #ffd37a) drop-shadow(0
 .next button{grid-column:3;grid-row:1/4}
 .next.stuck{border-left-color:var(--r)}.next.you{border-left-color:var(--a)}.next.dust{border-left-color:#8a93a8}.next.none{border-left-color:var(--g)}.next.blind{border-left-color:#6b7487;border-left-style:dashed}
 @media(max-width:700px){.next{margin:6px 14px 2px;grid-template-columns:1fr;max-width:none}.next em,.next b,.next span,.next small,.next button{grid-column:1;grid-row:auto}.next em{padding:0}}
+
+/* TV mode */
+:root{--bx:0px;--by:0px}
+body.tv{font-size:clamp(18px,1.5vw,40px);overflow:hidden;cursor:default}
+body.tv .ctl,body.tv #cue,body.tv .hud p#sub{display:none}
+body.tv .hud,body.tv .next,body.tv #stage{transform:translate(var(--bx),var(--by))}
+body.tv .hud h1{font-size:clamp(28px,3.4vw,84px);max-width:90vw}
+body.tv .hud{padding:2vh 3vw 0}
+body.tv .next{margin:1vh 3vw 0;max-width:94vw}
+body.tv{display:flex;flex-direction:column;height:100vh}body.tv #stage{flex:1 1 auto;height:auto;min-height:0}body.tv .hud h1{font-size:clamp(26px,2.8vw,72px)}
+body.tv.tvidle{cursor:none}
+body.tv #replay{font-size:1em}
+body.tv::after{content:"";position:fixed;inset:0;background:#000;opacity:.12;pointer-events:none;z-index:9}
+@media(prefers-reduced-motion:reduce){body.tv .hud,body.tv .next,body.tv #stage{transition:none}}

@@ -18,11 +18,11 @@ function paintHealth(){const b=$("#hl");if(!b)return;const h=healthWords();b.cla
 function paintCue(){const c=$("#cue");if(!c)return;c.classList.toggle("on",vert&&scrollY<60&&document.documentElement.scrollHeight>innerHeight+80);}
 function init(){const p=$("#pills");
  p.append(mkPill("Who's who",whosWho),mkPill("Morning meeting",()=>{meeting=!meeting;$(".pill.mm").classList.toggle("on",meeting);apply(false);}),mkPill("What happened",sheetEvents),mkPill("Failed jobs",sheetDrawer),mkPill("Dusty shelf",sheetDusty),mkPill("Replay last night",startReplay),mkPill("More detail",sheetMore),mkPill("Sound: off",sndToggle,"snd"));
- p.children[1].classList.add("mm");const hb=document.createElement("button");hb.id="hl";hb.className="pill hl";hb.innerHTML="<i></i><span></span>";hb.onclick=sheetSees;p.prepend(hb);
+ p.children[1].classList.add("mm");const hb=document.createElement("button");hb.id="hl";hb.className="pill hl";hb.innerHTML="<i></i><span></span>";hb.onclick=sheetSees;p.prepend(hb);const tb=document.createElement("button");tb.id="tvbtn";tb.className="pill";tb.textContent="TV mode";tb.onclick=tvToggle;p.append(tb);
  p.classList.add("fold");const mo=document.createElement("button");mo.className="pill more";mo.textContent="More";mo.setAttribute("aria-expanded","false");mo.onclick=()=>{const f=p.classList.toggle("fold");mo.textContent=f?"More":"Fewer";mo.setAttribute("aria-expanded",String(!f));paintCue();};p.insertBefore(mo,p.children[4]);
  svg.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches&&e.target.matches("[data-room],.wk,.cr")){e.preventDefault();e.target.dispatchEvent(new MouseEvent("click",{bubbles:true}));}});
  const cue=document.createElement("button");cue.id="cue";cue.textContent="More rooms below";cue.onclick=()=>scrollBy({top:innerHeight*.7,behavior:reduce?"auto":"smooth"});document.body.append(cue);addEventListener("scroll",paintCue,{passive:true});const a=document.createElement("a");a.className="pill";a.href="canal";a.textContent="Old canal view";a.style.textDecoration="none";p.append(a);
- build();
+ build();tvInit();
  const h=(location.hash||"").slice(1);
  if(h.startsWith("demo")){startDemo(["quiet","normal","busy","empty","fog","storm"].find(k=>h.endsWith(k))||"normal");}
  else{live();setInterval(live,60000);}

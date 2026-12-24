@@ -53,7 +53,7 @@ function build(){layout();S=LOOKS[LOOK];const bw=VW-2*M+28,bx=M-14;
  if(vert){svg.style.height=(innerWidth*VH/VW)+"px";$("#stage").style.height="auto";}else{svg.style.height="100%";$("#stage").style.height="";}
  trailG=$("#trails");dynG=$("#dyn");
  svg.querySelectorAll("[data-room]").forEach(e=>e.addEventListener("click",()=>pickRoom(e.dataset.room)));
- if(STILL){const c=rorg("workshop");svg.setAttribute("viewBox",`${c.x-18} ${c.y-14} ${RW+36} ${RH+28}`);svg.setAttribute("preserveAspectRatio","xMidYMid meet");svg.style.height="100vh";}
+ if(typeof TV!=="undefined"&&TV.on&&TV.cam&&!reduce)tvSetView(TV.cam);if(STILL){const c=rorg("workshop");svg.setAttribute("viewBox",`${c.x-18} ${c.y-14} ${RW+36} ${RH+28}`);svg.setAttribute("preserveAspectRatio","xMidYMid meet");svg.style.height="100vh";}
  makeDyn();}
 /* ============ dynamic ============ */
 let WK=[],CRT={};
@@ -78,8 +78,9 @@ function a11y(){const nm=(e)=>{const d=e.dataset;if(d.room){const r=ROOMS.find(x
  svg.querySelectorAll("[data-room],.wk,.cr").forEach(e=>{const l=nm(e);if(!l)return;e.setAttribute("tabindex","0");e.setAttribute("role","button");e.setAttribute("aria-label",l);});}
 function apply(snap){const plan=workerPlan();
  WK.forEach(w=>{const p=plan[w.c.id],o=rorg(p.room),c=w.c;const st=p.st==="idle"?"idle":p.st;
-  const key=c.id+st+(p.sit?1:0)+LOOK;
-  if(w.key!==key){w.key=key;w.inner.innerHTML=`<g ${p.fog?'filter="url(#gray)" opacity=".7"':""} ${c.kind==="cloud"?'stroke-dasharray=""':""} ${S.wob?'filter="url(#wob)"':""}>${charSVG(c.kind,p.st==="fog"?"fog":st==="off"?"off":st,p.sit)}</g>`;if(!p.sit&&c.kind!=="cloud"&&st!=="work")w.inner.firstChild.classList.add("breathe");}
+  if(w.room&&w.room!==p.room&&!snap&&!reduce){w.walk=true;clearTimeout(w.wt);w.wt=setTimeout(()=>{w.walk=false;w.key=null;apply();},1500);}
+  const key=c.id+st+(p.sit?1:0)+LOOK+(w.walk?"w":"");
+  if(w.key!==key){w.key=key;w.inner.innerHTML=`<g ${p.fog?'filter="url(#gray)" opacity=".7"':""} ${c.kind==="cloud"?'stroke-dasharray=""':""} ${S.wob?'filter="url(#wob)"':""}>${charSVG(c.kind,p.st==="fog"?"fog":st==="off"?"off":st,p.sit,w.walk?"walk":undefined)}</g>`;if(!p.sit&&c.kind!=="cloud"&&st!=="work")w.inner.firstChild.classList.add("breathe");}
   w.state=p.st;w.room=p.room;w.line=p.line;w.pos=p.pos;
   const x=o.x+p.pos[0],y=o.y+p.pos[1];moveTo(w,x,y,snap);w.x=x;w.y=y;});
  // crates
