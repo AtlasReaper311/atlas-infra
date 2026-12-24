@@ -132,7 +132,7 @@ function crewFrom(m){const d={},fog=[],src=m.sources||{},pl=n=>n+" "+(n===1?"cha
  else d.ramone=["is watching. All quiet","post"];
  const cw=m.crew||{};crewOn=!!cw.available;crewReason=cw.reason||"not_configured";
  if(crewOn){const ss=cw.sessions||[];["coreb","coreb2"].forEach((id,i)=>{const s=ss[i];if(s)d[id]=[(s.state==="busy"?"is busy in ":"is idle in ")+(s.repo||"a repo"),s.state==="busy"?"work":"idle"];});
-  const j=cw.jobs||{};if((j.running||[]).length)d.clock=["is running "+j.running[0],"work"];
+  const j=cw.jobs||{};if(!j.known)fog.push("clock");else if((j.running||[]).length)d.clock=["is running "+j.running[0],"work"];
   if(cw.reporter&&cw.reporter.state==="running")d.quill=["is writing the canal report","work"];}
  else fog.push("coreb","coreb2","clock","quill","cloudb");
  return {d,fog};}
@@ -480,7 +480,7 @@ function sndToggle(){const b=$("#snd");if(!SND.on){if(!sndStart())return;SND.on=
 function sndWatch(m){const n=(m.boats||[]).filter(b=>b.stage!=="shipped"&&isNeed(b)).length;if(SND.need!==null&&n>SND.need)sndChime();SND.need=n;}
 function setModel(m,snap){setFrom(m);apply(!!snap);sndWatch(m);}
 function mkPill(t,fn,id){const b=document.createElement("button");b.className="pill";b.textContent=t;if(id)b.id=id;b.onclick=fn;return b;}
-const CREWDEMO={available:true,written_at:new Date().toISOString(),sessions:[{state:"busy",repo:"atlas-infra"},{state:"idle",repo:"ramone-voice"}],jobs:{total:28,running:["the 12:00 digest"],failed:["a private job"]},reporter:{state:"not_scheduled"}};
+const CREWDEMO={available:true,written_at:new Date().toISOString(),sessions:[{state:"busy",repo:"atlas-infra"},{state:"idle",repo:"ramone-voice"}],jobs:{known:true,total:28,running:["the 12:00 digest"],failed:["a private job"]},reporter:{state:"not_scheduled"}};
 function demoWith(k){const m=demoModel(k);if((location.hash||"").includes("crew"))m.crew=CREWDEMO;return m;}
 function startDemo(kind){demoMode=true;$("#tag").style.display="block";const d=$("#demo");d.replaceChildren(...[["normal","normal"],["quiet","quiet"],["busy","busy day"],["empty","empty"],["fog","fog"],["storm","storm"]].map(([k,n])=>{const b=mkPill(n,()=>{d.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));allFog=false;setModel(demoWith(k),false);});if(k===kind)b.classList.add("on");return b;}));allFog=false;setModel(demoWith(kind),true);}
 async function live(){try{const r=await fetch("api/canal");if(!r.ok)throw 0;allFog=false;setModel(await r.json(),!MD);}catch(e){if(!MD){allFog=true;setModel(FOGMODEL(),true);}else{$("#sub").textContent+=" (I could not refresh just now, so this may be a minute old.)";}}}

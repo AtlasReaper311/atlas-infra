@@ -110,3 +110,34 @@ Rules the page follows:
 - `LOCKKEEPER_CREW_URL`: on Forge, the address of Core's page over Tailscale. Forge reads Core's `/api/crew`. If Core does not answer, the crew shows "Can't see, PC is off".
 
 The page never receives session names, prompts, working directories or file contents. `crew_from_payload` drops anything outside the schema.
+
+### PC reader (crew_feed.py)
+
+`scripts/lockkeeper/crew_feed.py` runs on SPECULAR-CORE (Windows, so it can tell whether a Claude process is alive). Standard library only, no network code, and it writes exactly one file.
+
+It copies only:
+
+- for each live Claude Code session: busy or idle, and the repo folder name (the last folder of the working directory);
+- for the Hermes job list: friendly job names that are running or failed, with everything else shown as "a private job", plus a count;
+- the Reporter state (`not_scheduled` until it is scheduled).
+
+It never copies session names, prompts, full paths or file contents. If the job list cannot be read, the file says `jobs.known = false` and the page shows Tick as "can't see", not as resting.
+
+Install on Core (PowerShell, as Atlas, after pulling atlas-infra main):
+
+```powershell
+# 1. Try it once and read what it wrote. It should show only states, folder names and job names.
+python scripts\lockkeeper\crew_feed.py --out "$env:LOCALAPPDATA\lockkeeper\crew.json" --jobs-file "\\wsl.localhost\<distro>\home\<user>\.hermes\cron\jobs.json" --once
+Get-Content "$env:LOCALAPPDATA\lockkeeper\crew.json"
+
+# 2. Keep it running from logon (limited rights, no admin needed).
+$a = New-ScheduledTaskAction -Execute "python" -Argument "scripts\lockkeeper\crew_feed.py --out `"$env:LOCALAPPDATA\lockkeeper\crew.json`" --jobs-file `"\\wsl.localhost\<distro>\home\<user>\.hermes\cron\jobs.json`"" -WorkingDirectory "<path to atlas-infra>"
+Register-ScheduledTask -TaskName "LockkeeperCrewReader" -Action $a -Trigger (New-ScheduledTaskTrigger -AtLogOn) -RunLevel Limited
+
+# 3. Tell the page where the file is, then restart the page task.
+$env:LOCKKEEPER_CREW_FILE = "$env:LOCALAPPDATA\lockkeeper\crew.json"
+```
+
+On Forge, set `LOCKKEEPER_CREW_URL=http://100.114.117.61:8787` in `/etc/lockkeeper/lockkeeper.env` and restart `lockkeeper.service`. Forge then follows Core's `/api/crew` and shows "Can't see, PC is off" when Core does not answer.
+
+To remove it: `Unregister-ScheduledTask -TaskName LockkeeperCrewReader -Confirm:$false` and delete the file. Nothing else was written.
