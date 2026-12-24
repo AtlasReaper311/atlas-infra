@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -19,6 +20,8 @@ GITHUB_TOKEN_ENV = "LOCKKEEPER_GITHUB_TOKEN"
 DEFAULT_NOTIFY_BASE = "https://api.atlas-systems.uk"
 DEFAULT_OWNER = "AtlasReaper311"
 MAX_PULLS = 30
+COVERAGE_URL = "https://raw.githubusercontent.com/AtlasReaper311/atlas-infra/main/policy/model-promotion-coverage.json"
+DEPLOY_TITLE = re.compile(r"^(Deployed|Deploy failed|Blocked)\b", re.IGNORECASE)
 LOCKS = ("queue", "build", "checks", "merge", "deploy")
 
 Fetcher = Callable[[str, dict[str, str]], Any]
@@ -148,6 +151,60 @@ def recent_events(recent: Any, limit: int = 12) -> list[dict[str, Any]]:
     return [{k: e.get(k) for k in keep if k in e} for e in (events or [])[:limit]]
 
 
+def deploy_events(recent: Any, limit: int = 10) -> list[dict[str, Any]]:
+    """Deploys as atlas-notify saw them. This is the notify feed, not a list of workflow runs."""
+    events = recent.get("events") if isinstance(recent, dict) else None
+    out = []
+    for e in events or []:
+        label = str(e.get("event") or "")
+        title = str(e.get("title") or "")
+        if label.endswith("_deploy") or DEPLOY_TITLE.match(title):
+            out.append({"ts": e.get("ts"), "level": e.get("level"), "event": label, "title": title[:100]})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def incident_list(data: Any, limit: int = 8) -> list[dict[str, Any]]:
+    """Blackbox incidents, newest first as the API returns them. Only plain fields are kept."""
+    rows = data.get("incidents") if isinstance(data, dict) else data
+    out = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        trigger = row.get("trigger")
+        if isinstance(trigger, dict):
+            trigger = trigger.get("title") or trigger.get("event") or trigger.get("kind")
+        out.append({
+            "id": str(row.get("id", ""))[:40],
+            "trigger": str(trigger or "")[:100],
+            "sealed": bool(row.get("sealed")),
+            "frames": row.get("frame_count", row.get("frames")),
+            "ts": row.get("ts") or row.get("started_at") or row.get("created_at"),
+            "has_postmortem": row.get("hasPostmortem"),
+        })
+        if len(out) >= limit:
+            break
+    return out
+
+
+def model_coverage(data: Any) -> list[dict[str, Any]]:
+    """Declared promotion coverage from atlas-infra policy. This is not an eval run result."""
+    caps = data.get("capabilities") if isinstance(data, dict) else None
+    return [
+        {
+            "id": str(c.get("id", ""))[:60],
+            "title": str(c.get("title", ""))[:80],
+            "risk": c.get("risk"),
+            "action_needed": str(c.get("action_needed", ""))[:100],
+            "eval_cases": len(c.get("eval_case_paths") or []),
+            "promotion_records": len(c.get("promotion_record_paths") or []),
+        }
+        for c in (caps or [])
+        if isinstance(c, dict)
+    ]
+
+
 def build_canal(fetch: Fetcher = http_json, env: dict[str, str] | None = None, now: datetime.datetime | None = None) -> dict[str, Any]:
     """Assemble the whole canal model. Pure apart from the injected fetcher."""
     env = os.environ if env is None else env
@@ -155,7 +212,9 @@ def build_canal(fetch: Fetcher = http_json, env: dict[str, str] | None = None, n
     token = env.get(GITHUB_TOKEN_ENV)
     status = _safe(fetch, f"{base}/notify/status")
     drawer = _safe(fetch, f"{base}/notify/drawer")
-    recent = _safe(fetch, f"{base}/notify/recent?limit=20")
+    recent = _safe(fetch, f"{base}/notify/recent?limit=50")
+    incidents = _safe(fetch, f"{base}/blackbox/incidents")
+    coverage = _safe(fetch, COVERAGE_URL)
     pulls, pulls_ok = read_pulls(fetch, DEFAULT_OWNER, token)
     stamp = (now or datetime.datetime.now(datetime.timezone.utc)).isoformat(timespec="seconds")
     return {
@@ -165,15 +224,21 @@ def build_canal(fetch: Fetcher = http_json, env: dict[str, str] | None = None, n
         "boats": pulls,
         "drawer": drawer_boats(drawer),
         "events": recent_events(recent),
+        "deploys": deploy_events(recent),
+        "incidents": incident_list(incidents),
+        "models": model_coverage(coverage),
         "sources": {
             "estate_status": "ok" if status is not None else "fog",
             "drawer": "ok" if drawer is not None else "fog",
             "events": "ok" if recent is not None else "fog",
+            "deploys": "ok (as seen by atlas-notify)" if recent is not None else "fog",
+            "incidents": "ok" if incidents is not None else "fog",
+            "models": "ok (declared coverage only)" if coverage is not None else "fog",
             "pull_requests": ("ok" if token else "ok, public repositories only") if pulls_ok else "fog",
         },
         "not_connected": [
             "Night Shift crew status (no engine repo or feed exists yet)",
-            "Deploy runs and eval promotions (not yet part of the spine)",
-            "Blackbox incidents (not yet part of the spine)",
+            "Model eval run results (the eval harness is private and has no public feed; the page shows declared coverage only)",
+            "Deploy workflow runs (deploys come from the atlas-notify feed, so a deploy it never saw is missing)",
         ],
     }

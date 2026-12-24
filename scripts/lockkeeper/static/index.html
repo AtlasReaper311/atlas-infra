@@ -22,6 +22,11 @@ a{color:var(--a)}svg text{fill:var(--tf);font-size:11px}
 <div class="card"><h2>Drawer</h2><div id="drawer"></div></div>
 <div class="card"><h2>Recent events</h2><div id="events"></div></div>
 </div>
+<div class="grid">
+<div class="card"><h2>Deploys</h2><div id="deploys"></div></div>
+<div class="card"><h2>Incidents</h2><div id="incidents"></div></div>
+</div>
+<div class="card"><h2>Model promotion coverage</h2><p class="note">Declared in atlas-infra policy. These are not test results.</p><div id="models"></div></div>
 <div class="card"><h2>Sources</h2><div id="sources" class="note"></div><h2 style="margin-top:12px">Not connected yet</h2><div id="missing" class="note"></div></div>
 <script>
 const LOCKS=[["queue","QUEUE","draft PRs"],["build","BUILD","crew working"],["checks","CHECKS","CI running or red"],["merge","MERGE LOCK","green, awaits you"],["deploy","DEPLOY LOCK","not tracked yet"]];
@@ -51,6 +56,9 @@ function lists(d){
  const w=document.getElementById("weather");w.textContent=d.weather.label;w.className="pill "+d.weather.kind;w.title=d.weather.detail||"";
  document.getElementById("drawer").innerHTML=d.drawer.length?d.drawer.map(e=>`<div class="row"><b>${esc(e.state)}</b> ${esc(e.kind)} ${esc(e.repo)}<br>${esc(e.summary)} (attempts ${esc(e.attempts)})</div>`).join(""):'<div class="row">Empty, or the drawer is fog. See sources.</div>';
  document.getElementById("events").innerHTML=d.events.map(e=>`<div class="row"><b>${esc((e.ts||"").slice(11,16))}</b> ${esc(e.level)} ${esc(e.event||e.title||"")} ${e.attention?"["+esc(e.attention)+"]":""}</div>`).join("")||'<div class="row">No events readable.</div>';
+ document.getElementById("deploys").innerHTML=d.deploys.map(e=>`<div class="row"><b>${esc((e.ts||"").slice(5,16).replace("T"," "))}</b> ${esc(e.level)} ${esc(e.title||e.event)}</div>`).join("")||'<div class="row">No deploys seen, or the feed is fog.</div>';
+ document.getElementById("incidents").innerHTML=d.incidents.map(i=>`<div class="row"><b>${esc(i.id)}</b> ${i.sealed?"sealed":"open"}${i.has_postmortem?", postmortem":""}<br>${esc(i.trigger)}</div>`).join("")||'<div class="row">No incidents recorded, or the recorder is fog.</div>';
+ document.getElementById("models").innerHTML=d.models.map(m=>`<div class="row"><b>${esc(m.id)}</b> risk ${esc(m.risk)}, ${esc(m.eval_cases)} eval case file(s), ${esc(m.promotion_records)} promotion record(s)<br>${esc(m.action_needed)}</div>`).join("")||'<div class="row">Coverage policy unreadable (fog).</div>';
  document.getElementById("sources").textContent=Object.entries(d.sources).map(([k,v])=>`${k}: ${v}`).join(" | ")+` | generated ${d.generated_at}`;
  document.getElementById("missing").innerHTML=d.not_connected.map(x=>`<div>- ${esc(x)}</div>`).join("");
 }

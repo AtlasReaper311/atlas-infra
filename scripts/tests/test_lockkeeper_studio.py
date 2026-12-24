@@ -39,7 +39,13 @@ def fake_fetch(checks_state: str = "success", status_state: str | None = "succes
             return {"entries": [{"id": "x1", "kind": "post", "repo": "atlas-scheduler", "summary": "retry", "state": "retrying", "attempts": 1},
                                 {"id": "x2", "kind": "pr", "repo": "r", "summary": "old", "state": "fixed"}]}
         if "/notify/recent" in url:
-            return {"events": [{"ts": "2026-12-24T06:47:00Z", "level": "success", "event": "heartbeat", "attention": "informational", "secret": "no"}]}
+            return {"events": [{"ts": "2026-12-24T06:47:00Z", "level": "success", "event": "heartbeat", "attention": "informational", "secret": "no"},
+                                {"ts": "2026-12-24T05:00:00Z", "level": "success", "event": "site_deploy", "title": "Deployed: atlas-systems"},
+                                {"ts": "2026-12-24T04:00:00Z", "level": "info", "event": "push", "title": "Push to atlas-notify"}]}
+        if "/blackbox/incidents" in url:
+            return {"incidents": [{"id": "inc-1", "trigger": {"title": "sentinel silent"}, "sealed": True, "frame_count": 40, "hasPostmortem": True}]}
+        if "model-promotion-coverage" in url:
+            return {"capabilities": [{"id": "corpus-retrieval", "title": "Q&A", "risk": "High", "action_needed": "Decide", "eval_case_paths": ["a"], "promotion_record_paths": []}]}
         if "search/issues" in url:
             return {"items": [{"pull_request": {"url": "https://api.github.com/repos/AtlasReaper311/demo/pulls/1"}},
                               {"pull_request": {"url": "https://api.github.com/repos/AtlasReaper311/demo/pulls/2"}}]}
@@ -88,6 +94,20 @@ class CanalTests(unittest.TestCase):
     def test_token_never_appears_in_output(self) -> None:
         canal = spine.build_canal(fake_fetch(), env={spine.GITHUB_TOKEN_ENV: "tok-should-not-leak"})
         self.assertNotIn("tok-should-not-leak", json.dumps(canal))
+
+    def test_deploys_incidents_and_models(self) -> None:
+        canal = spine.build_canal(fake_fetch(), env={})
+        self.assertEqual([d["title"] for d in canal["deploys"]], ["Deployed: atlas-systems"])
+        self.assertEqual(canal["incidents"][0]["trigger"], "sentinel silent")
+        self.assertTrue(canal["incidents"][0]["has_postmortem"])
+        self.assertEqual(canal["models"], [{"id": "corpus-retrieval", "title": "Q&A", "risk": "High", "action_needed": "Decide", "eval_cases": 1, "promotion_records": 0}])
+        self.assertIn("declared coverage only", canal["sources"]["models"])
+
+    def test_new_sources_fog_when_down(self) -> None:
+        canal = spine.build_canal(fake_fetch(down={"/blackbox/", "model-promotion-coverage"}), env={})
+        self.assertEqual((canal["incidents"], canal["models"]), ([], []))
+        self.assertEqual(canal["sources"]["incidents"], "fog")
+        self.assertEqual(canal["sources"]["models"], "fog")
 
     def test_classify_merged_goes_to_sea(self) -> None:
         self.assertEqual(spine.classify_pull(pull(3, merged=True), "green"), "sea")

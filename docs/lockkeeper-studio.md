@@ -10,12 +10,15 @@ A read-only canal page over real estate state. It is a viewer only: no write rou
 | Boats | Open pull requests by AtlasReaper311, placed in a lock from GitHub check runs |
 | Drawer | atlas-notify `GET /notify/drawer`, fixed entries hidden |
 | Recent events | atlas-notify `GET /notify/recent` |
+| Deploys | The same atlas-notify feed, filtered to deploy events. A deploy notify never saw is missing |
+| Incidents | atlas-blackbox `GET /blackbox/incidents` |
+| Model promotion coverage | `policy/model-promotion-coverage.json` on atlas-infra main: declared eval case files and promotion records per capability. Not test results |
 
 A source that cannot be read becomes fog, never a failure.
 
 ## What is not connected
 
-Night Shift crew status (no engine repo or feed exists), deploy runs, eval promotions and Blackbox incidents. The page lists these under "Not connected yet". Nothing is drawn for them.
+Night Shift crew status (no engine repo or feed exists), model eval run results (the eval harness is private with no public feed), and deploy workflow runs (deploys come from the notify feed). The page lists these under "Not connected yet". Nothing is drawn for them.
 
 ## Run it on SPECULAR-CORE
 
@@ -27,6 +30,7 @@ Binding every interface is refused unless `--allow-any-interface` is given. Open
 
 Optional environment:
 
+- To pick up a new version, pull atlas-infra main in the checkout and restart the scheduled task that runs `server.py`. Nothing else changes.
 - `LOCKKEEPER_GITHUB_TOKEN`: a read-only fine-grained token so private repositories show. Without it only public repositories appear. Enter it interactively, never in a file in the repository.
 - `LOCKKEEPER_NOTIFY_BASE`: overrides `https://api.atlas-systems.uk`.
 
