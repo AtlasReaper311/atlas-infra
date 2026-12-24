@@ -1,0 +1,238 @@
+{
+  "schema": 1,
+  "generated_at": "2026-12-24T19:40:00+00:00",
+  "role": "core",
+  "overall": "bad",
+  "groups": [
+    {
+      "id": "sites",
+      "label": "Live sites",
+      "state": "bad",
+      "seen": 4,
+      "total": 4,
+      "items": [
+        {
+          "id": "atlas_systems",
+          "label": "Main site",
+          "state": "ok",
+          "detail": "answering",
+          "latency_ms": 118,
+          "measured_at": "2026-12-24T19:35:00Z",
+          "age_seconds": 300,
+          "source": "public status"
+        },
+        {
+          "id": "status_surface",
+          "label": "Status page",
+          "state": "bad",
+          "detail": "not answering",
+          "latency_ms": null,
+          "measured_at": "2026-12-24T19:35:00Z",
+          "age_seconds": 300,
+          "source": "public status"
+        },
+        {
+          "id": "atlas_doc_viewer",
+          "label": "CV viewer",
+          "state": "ok",
+          "detail": "answering",
+          "latency_ms": 56,
+          "measured_at": "2026-12-24T19:35:00Z",
+          "age_seconds": 300,
+          "source": "public status"
+        },
+        {
+          "id": "ramone_edge",
+          "label": "Ramone's front door",
+          "state": "ok",
+          "detail": "answering",
+          "latency_ms": 900,
+          "measured_at": "2026-12-24T19:35:00Z",
+          "age_seconds": 300,
+          "source": "public status"
+        }
+      ]
+    },
+    {
+      "id": "services",
+      "label": "Services",
+      "state": "bad",
+      "seen": 5,
+      "total": 5,
+      "items": [
+        {
+          "id": "notify",
+          "label": "Alerts service",
+          "state": "ok",
+          "detail": "answering",
+          "latency_ms": 18,
+          "measured_at": "2026-12-24T19:35:00Z",
+          "age_seconds": 300,
+          "source": "public status"
+        },
+        {
+          "id": "atlas_badges",
+          "label": "Badges build",
+          "state": "ok",
+          "detail": "last run passed",
+          "latency_ms": null,
+          "measured_at": "2026-12-04T19:40:00Z",
+          "age_seconds": 1728000,
+          "source": "public status"
+        },
+        {
+          "id": "brand_new_worker",
+          "label": "Brand new worker",
+          "state": "ok",
+          "detail": "answering",
+          "latency_ms": 5,
+          "measured_at": "2026-12-24T19:35:00Z",
+          "age_seconds": 300,
+          "source": "public status"
+        },
+        {
+          "id": "alarm",
+          "label": "House alarm",
+          "state": "bad",
+          "detail": "something needs attention",
+          "latency_ms": null,
+          "measured_at": null,
+          "age_seconds": null,
+          "source": "atlas-notify"
+        },
+        {
+          "id": "heartbeat",
+          "label": "Morning heartbeat",
+          "state": "ok",
+          "detail": "arrived on time",
+          "latency_ms": null,
+          "measured_at": "2026-12-24T06:52:00Z",
+          "age_seconds": 46080,
+          "source": "atlas-notify"
+        }
+      ]
+    },
+    {
+      "id": "pc",
+      "label": "The PC",
+      "state": "ok",
+      "seen": 5,
+      "total": 5,
+      "items": [
+        {
+          "id": "pc_online",
+          "label": "PC awake",
+          "state": "ok",
+          "detail": "sending telemetry",
+          "latency_ms": null,
+          "measured_at": "2026-12-24T19:39:00Z",
+          "age_seconds": 60,
+          "source": "public telemetry"
+        },
+        {
+          "id": "machine",
+          "label": "PC health checks",
+          "state": "ok",
+          "detail": "answering",
+          "latency_ms": null,
+          "measured_at": "2026-12-24T19:35:00Z",
+          "age_seconds": 300,
+          "source": "public status"
+        },
+        {
+          "id": "specular",
+          "label": "PC telemetry",
+          "state": "ok",
+          "detail": "answering",
+          "latency_ms": 398,
+          "measured_at": "2026-12-24T19:35:00Z",
+          "age_seconds": 300,
+          "source": "public status"
+        },
+        {
+          "id": "crew_reader",
+          "label": "Crew reader",
+          "state": "ok",
+          "detail": "feeding the house",
+          "latency_ms": null,
+          "measured_at": "2026-12-24T19:39:00Z",
+          "age_seconds": null,
+          "source": "PC reader"
+        },
+        {
+          "id": "core_house",
+          "label": "The PC's lock house",
+          "state": "ok",
+          "detail": "this page, healthy",
+          "latency_ms": null,
+          "measured_at": "2026-12-24T19:40:00Z",
+          "age_seconds": 0,
+          "source": "this house"
+        }
+      ]
+    },
+    {
+      "id": "forge",
+      "label": "Forge",
+      "state": "ok",
+      "seen": 1,
+      "total": 1,
+      "items": [
+        {
+          "id": "forge_house",
+          "label": "Forge's lock house",
+          "state": "ok",
+          "detail": "answering and healthy",
+          "latency_ms": null,
+          "measured_at": "2026-12-24T19:39:00Z",
+          "age_seconds": 60,
+          "source": "peer house"
+        }
+      ]
+    },
+    {
+      "id": "backups",
+      "label": "Backups",
+      "state": "unknown",
+      "seen": 0,
+      "total": 1,
+      "items": [
+        {
+          "id": "backups",
+          "label": "Backups",
+          "state": "unknown",
+          "detail": "can't see: no backup feed exists yet",
+          "latency_ms": null,
+          "measured_at": null,
+          "age_seconds": null,
+          "source": "none"
+        }
+      ]
+    }
+  ],
+  "sources": {
+    "public_status": {
+      "state": "ok",
+      "reason": null
+    },
+    "pc_telemetry": {
+      "state": "ok",
+      "reason": null
+    },
+    "notify_status": {
+      "state": "ok",
+      "reason": null
+    },
+    "peer_house": {
+      "state": "ok",
+      "reason": null
+    },
+    "pc_reader": {
+      "state": "ok",
+      "reason": null
+    }
+  },
+  "not_connected": [
+    "Backups: no backup feed exists yet. The repository's backup audit runs on fixtures only, so it is not evidence that a backup ran. Shown as can't see until a real backup run records itself."
+  ]
+}

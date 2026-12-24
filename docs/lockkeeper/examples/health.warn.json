@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "state": "warn",
+  "label": "The house can't see something",
+  "checked_at": "2026-12-24T19:40:00+00:00",
+  "uptime_seconds": 18000,
+  "version": "56b8f4b1c2",
+  "selftest": {
+    "ran_at": "2026-12-24T19:40:00+00:00",
+    "age_seconds": 0,
+    "interval_seconds": 3600
+  },
+  "checks": [
+    {
+      "id": "source:estate_status",
+      "state": "ok",
+      "detail": "answering",
+      "age_seconds": 0
+    },
+    {
+      "id": "source:drawer",
+      "state": "ok",
+      "detail": "answering",
+      "age_seconds": 0
+    },
+    {
+      "id": "selftest",
+      "state": "ok",
+      "detail": "ran on schedule",
+      "age_seconds": 0
+    },
+    {
+      "id": "crew_feed",
+      "state": "warn",
+      "detail": "crew feed file is out of date (the PC may be off)",
+      "age_seconds": 0
+    },
+    {
+      "id": "disk_write",
+      "state": "ok",
+      "detail": "can write and read its state folder",
+      "age_seconds": 0
+    },
+    {
+      "id": "page_load",
+      "state": "ok",
+      "detail": "page loads",
+      "age_seconds": 0
+    }
+  ],
+  "repairs": [
+    {
+      "id": "r1",
+      "at": "2026-12-24T19:20:00Z",
+      "kind": "restart",
+      "text": "The page stopped answering, so the watchdog restarted it.",
+      "needs_you": false
+    }
+  ]
+}

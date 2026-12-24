@@ -20,6 +20,7 @@ from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from lockkeeper.house import House, dumps, probe_for  # noqa: E402
 from lockkeeper.spine import build_canal, crew_state  # noqa: E402
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -39,7 +40,7 @@ def notes_link(notes_url: str) -> str:
     return f'<a id="notes-link" href="{notes_url}" style="color:#f2c14e;font-weight:600;text-decoration:none">Leave a note</a>'
 
 
-def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "") -> type[BaseHTTPRequestHandler]:
+def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "", house: House | None = None) -> type[BaseHTTPRequestHandler]:
     cache: dict[str, Any] = {"at": 0.0, "body": None}
 
     class Handler(BaseHTTPRequestHandler):
@@ -63,6 +64,12 @@ def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "") ->
                 self._send(200, (STATIC / "canal.html").read_bytes(), "text/html; charset=utf-8")
             elif path == "/api/crew":
                 self._send(200, json.dumps(crew_state(os.environ, datetime.datetime.now(datetime.timezone.utc))).encode("utf-8"), "application/json")
+            elif path == "/api/estate" and house is not None:
+                self._send(200, dumps(house.estate()), "application/json")
+            elif path == "/api/health" and house is not None:
+                self._send(200, dumps(house.health()), "application/json")
+            elif path == "/api/canal" and house is not None:
+                self._send(200, dumps(house.canal()), "application/json")
             elif path == "/api/canal":
                 now = time.monotonic()
                 if cache["body"] is None or now - cache["at"] > CACHE_SECONDS:
@@ -88,18 +95,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--allow-any-interface", action="store_true")
+    parser.add_argument("--selftest-interval", type=int, default=3600, help="seconds between self-tests (default 3600)")
     parser.add_argument("--notes-url", default="", help="address of the separate notes page, shown as a Leave a note link")
     args = parser.parse_args(argv)
     if args.host in {"0.0.0.0", "::"} and not args.allow_any_interface:
         print("refusing to bind every interface; use the Tailscale address", file=sys.stderr)
         return 2
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(build_canal, args.notes_url))
+    house = House(dict(os.environ), repo_root=Path(__file__).resolve().parents[2], interval=args.selftest_interval)
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(build_canal, args.notes_url, house))
+    house.page_probe = probe_for(args.host, args.port)
+    loop = house.start_selftest_loop()
     print(f"lockkeeper studio view on http://{args.host}:{args.port} (read only)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         # Ctrl+C is the normal way to stop the viewer, so it exits cleanly with status 0.
         print("stopped")
+    finally:
+        loop.stop()
     return 0
 
 
