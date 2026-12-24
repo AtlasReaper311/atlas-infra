@@ -138,7 +138,7 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual(cv.decide(canal([boat(7)]), NOON, OLD)[0]["username"], "Sparks")
         self.assertEqual(cv.decide(canal([boat(7, routine=True)]), NOON, OLD)[0]["username"], "Bumper")
         self.assertIsNone(cv.decide(canal([boat(7, "approval", routine=True)]), NOON, OLD)[0])
-        self.assertEqual(cv.decide(canal(drawer={"state": "ok", "entries": [{}]}), NOON, OLD)[0]["username"], "Ramone")
+        self.assertEqual(cv.decide(canal(drawer={"state": "ok", "entries": [{}]}), NOON, OLD)[0]["username"], "House alarm")
         crew = {"available": True, "jobs": {"known": True, "failed": ["x"]}}
         self.assertEqual(cv.decide(canal(crew=crew), NOON, OLD)[0]["username"], "Tick")
         self.assertEqual(cv.decide(canal([boat(7), boat(8)]), NOON, OLD)[0]["username"], "Quill")
@@ -151,7 +151,7 @@ class VoiceTests(unittest.TestCase):
         self.assertTrue(body["avatar_url"].endswith("/sparks.png"))
         self.assertNotIn("avatar_url", cv.with_face({"username": "Sparks"}, {"LOCKKEEPER_AVATAR_BASE": ""}))
         for name in cv.VOICES.values():
-            self.assertTrue((__import__("pathlib").Path(cv.__file__).parents[2] / "docs" / "lockkeeper" / "avatars" / f"{name.lower()}.png").exists())
+            self.assertTrue((__import__("pathlib").Path(cv.__file__).parents[2] / "docs" / "lockkeeper" / "avatars" / f"{name.lower().replace(' ', '-')}.png").exists())
 
     def test_embeds_have_member_colour_word_label_and_red_only_for_stuck(self):
         stuck = cv.dress(cv.decide(canal([boat(7)]), NOON, OLD)[0], {})
@@ -170,8 +170,13 @@ class VoiceTests(unittest.TestCase):
             env = {"LOCKKEEPER_VOICE_STATE": os.path.join(d, "s.json"), "LOCKKEEPER_DISCORD_HOOK": "https://x.invalid/h"}
             self.assertEqual(cv.run({}, env, NIGHT, True, lambda h, b: sent.append(b), samples=True), "posted 6 samples")
             self.assertFalse(os.path.exists(env["LOCKKEEPER_VOICE_STATE"]))
-        self.assertEqual({b["username"] for b in sent}, {"Quill", "Sparks", "Bumper", "Tick", "Ramone"})
+        self.assertEqual({b["username"] for b in sent}, {"Quill", "Sparks", "Bumper", "Tick", "House alarm"})
         self.assertTrue(all(b["embeds"][0]["description"].startswith("Sample, not real:") for b in sent))
+
+    def test_nothing_posts_under_the_real_assistant_name(self):
+        self.assertNotIn("Ramone", cv.VOICES.values())
+        self.assertNotIn("Ramone", cv.COLOURS)
+        self.assertNotIn("Ramone", {n for n, _, _ in cv.SAMPLES})
 
     def test_daily_line_does_not_claim_calm_when_blind(self):
         self.assertIn("cannot see", cv.daily_line(canal(pr="fog: x")))
