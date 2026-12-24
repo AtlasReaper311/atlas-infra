@@ -50,7 +50,7 @@ def weather(status: dict[str, Any] | None) -> dict[str, str]:
     return {"kind": kind, "label": label, "detail": "; ".join(str(r) for r in reasons)[:300], "source": "atlas-notify /notify/status"}
 
 
-def summarise_checks(check_runs: Any, combined: Any) -> str:
+def summarise_checks(check_runs: Any, combined: Any) -> str:  # kept for callers that only have check runs
     """Fold check runs and legacy statuses into green, red, pending or unknown."""
     runs = check_runs.get("check_runs") if isinstance(check_runs, dict) else None
     if runs is None:

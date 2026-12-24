@@ -197,6 +197,42 @@ class CanalTests(unittest.TestCase):
         self.assertTrue(one["checks_seen"])
         self.assertIn("looked up for 1 of 1 open changes (0 drafts skipped)", c["sources"]["pull_requests"])
 
+    def _one_pr_fetch(self, check_runs, workflows, status):
+        def fetch(url, headers):
+            if "/actions/runs" in url:
+                if isinstance(workflows, Exception):
+                    raise workflows
+                return {"workflow_runs": workflows}
+            if url.endswith("/status"):
+                return status
+            if "check-runs" in url:
+                return {"check_runs": check_runs}
+            return fake_fetch(open_items=[item(5)], merged_items=[])(url, headers)
+
+        return fetch
+
+    def test_empty_check_runs_with_runs_waiting_for_approval_needs_you(self) -> None:
+        wf = [{"status": "completed", "conclusion": "action_required"}] * 6
+        c = canal(self._one_pr_fetch([], wf, {"state": "pending", "total_count": 0}))
+        one = next(b for b in c["boats"] if b["number"] == 5)
+        self.assertEqual((one["checks"], one["checks_seen"], one["checks_failed"], one["checks_partial"]), ("approval", True, False, False))
+
+    def test_none_found_only_when_everything_was_read_and_empty(self) -> None:
+        c = canal(self._one_pr_fetch([], [], {"state": "pending", "total_count": 0}))
+        one = next(b for b in c["boats"] if b["number"] == 5)
+        self.assertEqual((one["checks"], one["checks_seen"], one["checks_failed"]), ("unknown", True, False))
+
+    def test_a_refused_call_says_could_not_look_not_none_found(self) -> None:
+        err = urllib.error.HTTPError("u", 403, "Resource not accessible", email.message.Message(), None)
+        c = canal(self._one_pr_fetch([], err, {"state": "pending", "total_count": 0}))
+        one = next(b for b in c["boats"] if b["number"] == 5)
+        self.assertEqual((one["checks"], one["checks_seen"], one["checks_failed"]), ("unknown", False, True))
+
+    def test_failed_workflow_beats_approval_and_pending(self) -> None:
+        wf = [{"status": "completed", "conclusion": "action_required"}, {"status": "completed", "conclusion": "failure"}, {"status": "in_progress", "conclusion": None}]
+        c = canal(self._one_pr_fetch([], wf, {"state": "pending", "total_count": 0}))
+        self.assertEqual(next(b for b in c["boats"] if b["number"] == 5)["checks"], "red")
+
     def test_expired_token_is_fog_with_a_clear_reason(self) -> None:
         def fetch(url: str, headers: dict[str, str]):
             if url.startswith("https://api.github.com/"):

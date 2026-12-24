@@ -13,27 +13,41 @@ import urllib.error
 import urllib.parse
 from typing import Any, Callable
 
-from lockkeeper.spine import Fetcher, summarise_checks
+from lockkeeper.spine import Fetcher
 
 
-def summarise_actions(workflows: Any, combined: Any) -> str:
-    """Green, red, pending or unknown from Actions runs and commit statuses. Nothing seen is unknown."""
-    runs = workflows.get("workflow_runs") if isinstance(workflows, dict) else None
+def merge_checks(runs: Any, workflows: Any, combined: Any) -> str:
+    """Green, red, approval, pending or unknown from check runs, Actions runs and commit statuses together.
+
+    approval: a workflow run finished as action_required, which means GitHub is waiting for a person to approve running it.
+    unknown: every source that was read came back empty (or was not read).
+    """
     states: list[str] = []
-    for run in runs or []:
+    for run in (runs.get("check_runs") if isinstance(runs, dict) else None) or []:
         if run.get("status") != "completed":
             states.append("pending")
         elif run.get("conclusion") in {"success", "neutral", "skipped"}:
             states.append("green")
-        elif run.get("conclusion") in {"failure", "timed_out", "startup_failure", "action_required"}:
+        elif run.get("conclusion") == "action_required":
+            states.append("approval")
+        else:
+            states.append("red")
+    for run in (workflows.get("workflow_runs") if isinstance(workflows, dict) else None) or []:
+        if run.get("status") != "completed":
+            states.append("pending")
+        elif run.get("conclusion") in {"success", "neutral", "skipped"}:
+            states.append("green")
+        elif run.get("conclusion") == "action_required":
+            states.append("approval")
+        elif run.get("conclusion") in {"failure", "timed_out", "startup_failure"}:
             states.append("red")
     if isinstance(combined, dict) and combined.get("total_count", 0) > 0:
         states.append({"success": "green", "pending": "pending"}.get(combined.get("state"), "red"))
-    if "red" in states:
-        return "red"
-    if "pending" in states:
-        return "pending"
+    for wanted in ("red", "approval", "pending"):
+        if wanted in states:
+            return wanted
     return "green" if states else "unknown"
+
 
 PAGE = 100
 DEPENDABOT = "dependabot[bot]"
@@ -103,32 +117,44 @@ class GitHubReader:
         data = self._get(fetch, f"https://api.github.com/search/issues?{qs}")
         return data.get("items") or [] if isinstance(data, dict) else None
 
-    def _checks(self, fetch: Fetcher, item: dict[str, Any]) -> tuple[str, bool, bool]:
-        """Return (checks, partial, looked). partial: only Actions runs and statuses were visible. looked: a lookup really ran."""
+    def _checks(self, fetch: Fetcher, item: dict[str, Any]) -> tuple[str, bool, str]:
+        """Return (checks, partial, looked).
+
+        partial: check runs were denied, so only Actions runs and commit statuses were visible.
+        looked: "looked" (every call needed for an honest answer succeeded), "failed" (a call was refused or errored)
+        or "skipped" (call budget used up, nothing attempted).
+        """
         key = f"{item['repository_url']}#{item['number']}"
         hit = self.cache.get(key)
         now = self.clock()
         if hit and now - hit["at"] < self.ttl and hit["updated"] == item.get("updated_at"):
-            return hit["checks"], hit["partial"], True
+            return hit["checks"], hit["partial"], hit["looked"]
         if not self._spend(2):
-            return (hit["checks"], hit["partial"], True) if hit else ("unknown", False, False)
+            return (hit["checks"], hit["partial"], hit["looked"]) if hit else ("unknown", False, "skipped")
         pull = self._get(fetch, (item.get("pull_request") or {}).get("url", ""))
         sha = ((pull or {}).get("head") or {}).get("sha")
         repo_api = item["repository_url"]
-        checks, partial = "unknown", False
+        checks, partial, looked = "unknown", False, "failed"
         if sha:
             runs, code = (None, 403) if repo_api in self.fallback_repos else self._try(fetch, f"{repo_api}/commits/{sha}/check-runs?per_page=100", expect_denied=True)
-            if runs is None and code in (403, 404):
-                # No Checks permission (fine-grained tokens do not offer one): use Actions runs and commit statuses.
-                self.fallback_repos.add(repo_api)
+            denied = runs is None and code in (403, 404)
+            readable = runs is not None
+            empty = readable and not (runs.get("check_runs") if isinstance(runs, dict) else None)
+            wf = st = None
+            if denied or empty:
+                if denied:
+                    self.fallback_repos.add(repo_api)
                 if self._spend(2):
                     wf = self._get(fetch, f"{repo_api}/actions/runs?head_sha={sha}&per_page=100")
                     st = self._get(fetch, f"{repo_api}/commits/{sha}/status")
-                    checks, partial = summarise_actions(wf, st), True
-            else:
-                checks = summarise_checks(runs, None)
-        self.cache[key] = {"at": now, "updated": item.get("updated_at"), "checks": checks, "partial": partial}
-        return checks, partial, True
+            if denied:
+                partial = True
+            first_ok = readable or denied
+            extra_ok = (wf is not None and st is not None) if (denied or empty) else True
+            looked = "looked" if (first_ok and extra_ok and bool(pull)) else "failed"
+            checks = merge_checks(runs, wf, st)
+        self.cache[key] = {"at": now, "updated": item.get("updated_at"), "checks": checks, "partial": partial, "looked": looked}
+        return checks, partial, looked
 
     def read(self, fetch: Fetcher, owner: str, now: datetime.datetime) -> dict[str, Any]:
         """Return {boats, ok, looked_at, total_open, problem}. ok is False when GitHub was unreadable."""
@@ -152,14 +178,15 @@ class GitHubReader:
         looked_up = {id(i): self._checks(fetch, i) for i in order}
         boats = []
         for i in open_items:
-            c, partial, seen = ("unknown", False, False) if i.get("draft") else looked_up.get(id(i), ("unknown", False, False))
+            c, partial, seen = ("unknown", False, "skipped") if i.get("draft") else looked_up.get(id(i), ("unknown", False, "skipped"))
             boat = self._boat(i, c, merged=False)
             boat["checks_partial"] = partial
-            boat["checks_seen"] = seen
+            boat["checks_seen"] = seen == "looked"
+            boat["checks_failed"] = seen == "failed"
             boats.append(boat)
         for i in merged_items:
             boats.append(self._boat(i, "green", merged=True))
-        looked = sum(1 for i in order if looked_up[id(i)][2])
+        looked = sum(1 for i in order if looked_up[id(i)][2] == "looked")
         return {"boats": boats, "ok": True, "looked_at": looked, "total_open": len(order), "drafts": len(open_items) - len(order), "problem": self.problem}
 
     @staticmethod
