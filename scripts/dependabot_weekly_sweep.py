@@ -372,7 +372,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     markdown = render_markdown(results, generated_at)
     (args.output / "sweep.md").write_text(markdown, encoding="utf-8")
-    print(markdown)
+    totals = summarise(results)
+    print(f"Dependabot weekly sweep {generated_at}: {len(results)} repositories, recommend-only.")
+    for group, count in totals.items():
+        print(f"  {group}: {count}")
+    print(f"Full report with repository names: {args.output / 'sweep.md'}")
     if args.post_drawer:
         notify_token = os.environ.get(NOTIFY_TOKEN_ENV, "")
         if not notify_token:

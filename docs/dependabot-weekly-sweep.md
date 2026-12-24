@@ -7,7 +7,7 @@ export ATLAS_DEPENDABOT_READ_TOKEN=...   # entered by you in your shell, never i
 python3 scripts/dependabot_weekly_sweep.py --include-private --owner AtlasReaper311
 ```
 
-It reads the active repositories in `policy/estate-registry.json` (or each `--repo owner/name`), writes `sweep.json` and `sweep.md` to the temporary directory, and prints the summary.
+It reads the active repositories in `policy/estate-registry.json` (or each `--repo owner/name`), writes `sweep.json` and `sweep.md` to the temporary directory, and prints the group totals plus the report path. Read `sweep.md` for the per-repository detail; it is not printed to the terminal.
 
 ## Groups
 
