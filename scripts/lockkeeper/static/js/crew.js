@@ -422,7 +422,8 @@
     var c = create(kind, { style: o.style || 'mix', palette: o.palette, scale: o.scale || 1 });
     c.setPos(0, 0); c.facing = 1; c.faceX = 1; c.setState(state); c.forceShut = !!o.closed;
     if (o.alarm) c.setAlarm(true);
-    for (var i = 0; i < 40; i++) c.tick(0.05, true);
+    if (state === 'walk' || state === 'carry') { c.moving = 1; c.mv = 1; c.phase = 1.1; }
+    for (var i = 0; i < 40; i++) { c.tick(0.05, true); if (c.moving) c.mv = 1; }
     c.zz.setAttribute('opacity', o.closed || state === 'sleep' ? 1 : 0);
     var HAT = { tuft: 16, hardhat: 8, cap: 8, tophat: 32, wizard: 46, beanie: 10 }[c.cfg.hat] || 8;
     var top = (c.ph + c.D.torso + c.D.headR * 2 + HAT) * c.scale, hp = c.holdPoint();
