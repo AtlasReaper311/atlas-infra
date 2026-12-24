@@ -1,0 +1,119 @@
+"""Tests for the PC crew reader. Fixture files only: no real sessions, no network."""
+
+from __future__ import annotations
+
+import datetime
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from lockkeeper import crew_feed, spine  # noqa: E402
+
+NOW = datetime.datetime(2026, 12, 24, 12, 0, 0, tzinfo=datetime.timezone.utc)
+PRIVATE_BITS = ("super secret prompt", "C:\\Users\\xboxa", "my-private-session", "client-acme-sync")
+
+
+def write(path: Path, data) -> None:
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+class CrewFeedTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.sessions = self.dir / "sessions"
+        self.sessions.mkdir()
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def session(self, name: str, pid: int, status: str, cwd: str) -> None:
+        write(self.sessions / name, {"pid": pid, "status": status, "cwd": cwd, "name": "my-private-session", "prompt": "super secret prompt", "statusUpdatedAt": 1})
+
+    def test_only_live_sessions_count_and_only_state_and_folder_are_kept(self) -> None:
+        self.session("a.json", 100, "busy", "C:\\Users\\xboxa\\code\\atlas-infra")
+        self.session("b.json", 200, "idle", "/home/atlas/ramone-voice/")
+        self.session("c.json", 300, "busy", "C:\\gone")
+        got = crew_feed.read_sessions(self.sessions, alive=lambda pid: pid != 300)
+        self.assertEqual(got, [{"state": "busy", "repo": "atlas-infra"}, {"state": "idle", "repo": "ramone-voice"}])
+        text = json.dumps(got)
+        for bit in PRIVATE_BITS:
+            self.assertNotIn(bit, text)
+
+    def test_at_most_four_sessions_busy_first_and_bad_files_skipped(self) -> None:
+        for i in range(8):
+            self.session(f"{i}.json", 10 + i, "idle" if i < 6 else "busy", f"C:\\x\\repo{i}")
+        (self.sessions / "broken.json").write_text("{nope", encoding="utf-8")
+        write(self.sessions / "nopid.json", {"status": "busy"})
+        got = crew_feed.read_sessions(self.sessions, alive=lambda pid: True)
+        self.assertEqual(len(got), 4)
+        self.assertEqual([s["state"] for s in got][:2], ["busy", "busy"])
+
+    def test_missing_sessions_folder_is_just_no_sessions(self) -> None:
+        self.assertEqual(crew_feed.read_sessions(self.dir / "nope"), [])
+
+    def test_repo_folder_flattens_paths_and_strips_odd_characters(self) -> None:
+        self.assertEqual(crew_feed.repo_folder("C:\\a\\b\\atlas-infra\\"), "atlas-infra")
+        self.assertEqual(crew_feed.repo_folder("/x/y/we ird$name"), "weirdname")
+        self.assertEqual(crew_feed.repo_folder(None), "")
+
+    def test_jobs_use_friendly_names_and_hide_the_rest(self) -> None:
+        write(self.dir / "jobs.json", {"jobs": [
+            {"name": "Estate daily digest", "state": "running", "last_status": "ok"},
+            {"name": "client-acme-sync", "state": "idle", "last_status": "error", "failure_streak": 3},
+            {"name": "heartbeat", "state": "idle", "last_status": "ok"},
+            {"name": "old thing", "enabled": False, "state": "running"},
+        ]})
+        got = crew_feed.read_jobs(self.dir / "jobs.json")
+        self.assertEqual(got, {"known": True, "total": 4, "running": ["the digest"], "failed": ["a private job"]})
+        self.assertNotIn("client-acme-sync", json.dumps(got))
+
+    def test_jobs_file_can_be_a_plain_list_and_unreadable_means_not_known(self) -> None:
+        write(self.dir / "jobs.json", [{"name": "x", "state": "idle"}])
+        self.assertTrue(crew_feed.read_jobs(self.dir / "jobs.json")["known"])
+        self.assertIsNone(crew_feed.read_jobs(self.dir / "missing.json"))
+        (self.dir / "bad.json").write_text("[[", encoding="utf-8")
+        self.assertIsNone(crew_feed.read_jobs(self.dir / "bad.json"))
+        write(self.dir / "odd.json", {"jobs": "no"})
+        self.assertIsNone(crew_feed.read_jobs(self.dir / "odd.json"))
+        self.assertIsNone(crew_feed.read_jobs(None))
+
+    def test_state_round_trips_through_the_page_validator(self) -> None:
+        self.session("a.json", 100, "busy", "C:\\Users\\xboxa\\atlas-infra")
+        write(self.dir / "jobs.json", {"jobs": [{"name": "digest", "state": "running"}]})
+        state = crew_feed.build_state(self.sessions, self.dir / "jobs.json", alive=lambda p: True, now=NOW)
+        out = self.dir / "out" / "crew.json"
+        crew_feed.write_state(out, state)
+        crew = spine.crew_from_payload(json.loads(out.read_text(encoding="utf-8")), NOW)
+        self.assertTrue(crew["available"])
+        self.assertEqual(crew["sessions"], [{"state": "busy", "repo": "atlas-infra"}])
+        self.assertTrue(crew["jobs"]["known"])
+        self.assertEqual(crew["jobs"]["running"], ["the digest"])
+        text = out.read_text(encoding="utf-8")
+        for bit in PRIVATE_BITS:
+            self.assertNotIn(bit, text)
+        self.assertEqual(sorted(p.name for p in out.parent.iterdir()), ["crew.json"])
+
+    def test_unknown_jobs_are_flagged_so_tick_is_not_shown_resting(self) -> None:
+        state = crew_feed.build_state(self.sessions, None, alive=lambda p: True, now=NOW)
+        self.assertFalse(state["jobs"]["known"])
+        self.assertFalse(spine.crew_from_payload(state, NOW)["jobs"]["known"])
+
+    def test_main_once_writes_one_json_file_and_refuses_other_names(self) -> None:
+        out = self.dir / "crew.json"
+        self.assertEqual(crew_feed.main(["--out", str(out), "--sessions-dir", str(self.sessions), "--jobs-file", str(self.dir / "none.json"), "--once"]), 0)
+        self.assertTrue(json.loads(out.read_text(encoding="utf-8"))["schema"] == 1)
+        self.assertEqual(crew_feed.main(["--out", str(self.dir / "x.txt"), "--once"]), 2)
+
+    def test_the_reader_has_no_network_code(self) -> None:
+        source = Path(crew_feed.__file__).read_text(encoding="utf-8")
+        for word in ("import socket", "urllib", "http.client", "requests", "subprocess"):
+            self.assertNotIn(word, source)
+
+
+if __name__ == "__main__":
+    unittest.main()

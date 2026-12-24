@@ -163,6 +163,7 @@ def crew_from_payload(data: Any, now: datetime.datetime) -> dict[str, Any]:
         "written_at": str(data.get("written_at"))[:32],
         "sessions": sessions,
         "jobs": {
+            "known": jobs.get("known") is True,
             "total": int(jobs.get("total") or 0) if str(jobs.get("total") or 0).isdigit() else 0,
             "running": [_clean_name(n) for n in (jobs.get("running") or [])[:4] if isinstance(n, str)],
             "failed": [_clean_name(n) for n in (jobs.get("failed") or [])[:6] if isinstance(n, str)],
