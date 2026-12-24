@@ -199,4 +199,4 @@ The house page can show a "Leave a note" link: start the house server with `--no
 
 ### One-run test: does an outside start stay inside the project?
 
-`scripts/lockkeeper/windows/fire-routine-test.ps1` sends one start request with the fixed text "test 1" to a scheduled task's API trigger. It asks for the task token with a hidden prompt, saves it encrypted for the Windows user (like the Discord webhook), never prints it, writes a marker before sending and refuses a second start until the marker is deleted. `-Forget` deletes the token and the marker. It is not part of the house and nothing schedules it.
+`scripts/lockkeeper/windows/fire-routine-test.ps1` sends one start request with the fixed text "test 1" to a scheduled task's API trigger. It asks for the Fire URL and, with a hidden prompt, the task token. Nothing secret is saved: the token stays in memory for that run, is never printed, and no encryption is used, so it works over `ssh -t`. A marker file is written before sending and the script refuses a second start until `-Forget` deletes it. It is not part of the house and nothing schedules it.

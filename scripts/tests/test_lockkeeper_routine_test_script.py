@@ -16,12 +16,14 @@ class RoutineTestScript(unittest.TestCase):
         self.assertNotRegex(code, r"\b(while|for|foreach|Start-Sleep)\b")
 
     def test_marker_is_written_before_sending_and_checked_first(self):
-        self.assertLess(self.text.index("Test-Path $marker"), self.text.index("Read-Host"))
-        self.assertLess(self.text.index("Set-Content -Path $marker"), self.text.index("Invoke-RestMethod"))
+        self.assertLess(self.text.index("Test-Path $Marker"), self.text.index("Read-Host"))
+        self.assertLess(self.text.index("Set-Content -Path $Marker"), self.text.index("Invoke-RestMethod"))
 
     def test_token_is_hidden_encrypted_and_never_printed(self):
         self.assertIn("-AsSecureString", self.text)
-        self.assertIn("ConvertFrom-SecureString", self.text)
+        code = "\n".join(line for line in self.text.splitlines() if not line.lstrip().startswith("#"))
+        for saver in ("ConvertFrom-SecureString", "Set-Content -Path $Token", "Out-File", "Add-Content", "[Environment]::SetEnvironmentVariable"):
+            self.assertNotIn(saver, code)
         for line in self.text.splitlines():
             if re.search(r"Write-Host|Write-Output|Out-File|Add-Content", line):
                 self.assertNotIn("$token", line)
