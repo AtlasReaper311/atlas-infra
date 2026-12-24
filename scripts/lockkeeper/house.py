@@ -16,6 +16,7 @@ from typing import Any, Callable
 
 from lockkeeper import estate as estate_mod
 from lockkeeper import health as health_mod
+from lockkeeper.history import History
 from lockkeeper.spine import CREW_FILE_ENV, CREW_URL_ENV, build_canal, crew_state, http_json
 
 CACHE_SECONDS = 30
@@ -41,6 +42,7 @@ class House:
         self.ledger = health_mod.SourceLedger(clock)
         self.fetch = self.ledger.wrap(fetch)
         self.directory = health_mod.state_dir(env)
+        self.history = History(self.directory, clock)
         self.version = health_mod.git_version(repo_root) if repo_root else None
         self.page_probe: Callable[[], tuple[int, bytes]] | None = None
         self._canal_builder = canal_builder
@@ -65,7 +67,12 @@ class House:
         return crew_state(self.env, self.clock(), self.fetch)
 
     def _canal(self, force: bool = False) -> dict[str, Any]:
-        return self._cached("canal", lambda: self._canal_builder(fetch=self.fetch, env=self.env, now=self.clock()), force)
+        def build() -> dict[str, Any]:
+            body = self._canal_builder(fetch=self.fetch, env=self.env, now=self.clock())
+            self.history.observe_canal(body, health_mod.read_repairs(self.directory))
+            return body
+
+        return self._cached("canal", build, force)
 
     def canal(self) -> dict[str, Any]:
         """The canal model plus a short `house` block, so the page and the crew voice see the house's own health."""
@@ -76,9 +83,14 @@ class House:
 
     def estate(self, force: bool = False) -> dict[str, Any]:
         def build() -> dict[str, Any]:
-            return estate_mod.build_estate(self.fetch, self.env, self.clock(), self._crew(), self_health=self.health())
+            body = estate_mod.build_estate(self.fetch, self.env, self.clock(), self._crew(), self_health=self.health())
+            self.history.observe_estate(body)
+            return body
 
         return self._cached("estate", build, force)
+
+    def days(self) -> dict[str, Any]:
+        return self.history.payload()
 
     def health(self) -> dict[str, Any]:
         return health_mod.build_health(self.ledger, self.directory, self.clock(), self.started_at, self.expected, self.version, self.interval)

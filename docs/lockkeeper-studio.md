@@ -298,3 +298,7 @@ The "Today" pill opens a sheet counted from what the house can see right now: me
 ## Sound
 
 Off by default and never saved. Press "Sound: off" to turn it on. Everything is made in the browser (no audio files): a soft room tone, a two-note chime when something new waits for Atlas, a three-note rising phrase when a change really merges, and one low gentle note when a check newly fails (never an alarm). Nothing plays from example data, while the tab is hidden, or on first load.
+
+## Memories (daily history, read only)
+
+The server keeps `days.json` in its state folder (the same folder as `selftest.json`): one record per London day of what this house actually read, written only when something changed and replaced atomically. It holds merged and routine merged change ids, failing checks as repository plus check name, changes that waited for Atlas, repairs, drawer alert ids and the worst estate state. It stores no titles, URLs, authors or branch names. The file starts empty when this code is installed and nothing before that day is invented. It keeps 90 days and 256 KB (oldest days go first). A corrupt file is moved to `days.json.corrupt` and the history restarts; a full or read-only disk keeps the history in memory and is reported as `store.state = "unwritable"`. `GET /api/days` serves it (contract in `docs/lockkeeper/estate-health-contract.md`). Merging this does not create the file; it appears on the first read after the page restarts on the new code.

@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "generated_at": "2026-12-24T12:05:00+00:00",
+  "since": "2026-12-22",
+  "store": {
+    "state": "ok"
+  },
+  "days": [
+    {
+      "date": "2026-12-24",
+      "complete": false,
+      "merged": 0,
+      "routine_merged": 0,
+      "failed_checks_seen": 2,
+      "waited_for_atlas": 0,
+      "repairs": 0,
+      "alerts": 0,
+      "estate_worst": "ok",
+      "failures": [
+        {
+          "repo": "atlas-notify",
+          "check": "CodeQL",
+          "count": 1
+        },
+        {
+          "repo": "atlas-notify",
+          "check": "flaky e2e",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "date": "2026-12-23",
+      "complete": true,
+      "merged": 1,
+      "routine_merged": 1,
+      "failed_checks_seen": 1,
+      "waited_for_atlas": 1,
+      "repairs": 1,
+      "alerts": 0,
+      "estate_worst": "warn",
+      "failures": [
+        {
+          "repo": "atlas-notify",
+          "check": "flaky e2e",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "date": "2026-12-22",
+      "complete": true,
+      "merged": 1,
+      "routine_merged": 0,
+      "failed_checks_seen": 1,
+      "waited_for_atlas": 0,
+      "repairs": 0,
+      "alerts": 0,
+      "estate_worst": "ok",
+      "failures": [
+        {
+          "repo": "atlas-notify",
+          "check": "flaky e2e",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}
