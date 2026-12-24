@@ -9,15 +9,8 @@ const MIXKIND={coder:{k:"claude"},coder2:{k:"claude",pal:{main:"#e67fb3",trim:"#
 const MIXSNAP={};
 function mixSnap(k,pose,closed){const key=k+"|"+pose+"|"+(closed?1:0),m=MIXKIND[k];
  return MIXSNAP[key]||(MIXSNAP[key]=Crew.snapshot(m.k,pose,{style:"mix",palette:m.pal,scale:.9,closed}));}
-function charSVG(k,st,sit,mode){
- if(k==="cloud")return cloudChar(st);
- let pose="idle",closed=false;
- if(mode==="walk")pose="walk";
- else if(sit)pose=(st==="off"||st==="idle")?"sleep":"sit";
- else if(st==="work")pose="work";
- else if(st==="ask")pose="hand";
- else if(st==="off"||st==="idle")closed=true;
- const sn=mixSnap(k,pose,closed),h=sn.hold;let s=`<g${st==="work"?' class="bob"':""}>${sn.svg}</g>`;
+/* props held at the hands and the bubbles above the head, shared by the static snapshot and the live rig */
+function mixProps(k,st,sn){const h=sn.hold;let s="";
  if(st==="work"){
   if(k==="bumper")s+=rc(h.x-9,h.y-9,20,16,"#b88a4a",2)+rc(h.x-9,h.y-3,20,3,"#8a6330",0,0);
   if(k==="sparks")s+=`<g class="bob">${ln(h.x+1,h.y+1,h.x+11,h.y-14,"#8a8f9c",3.4)}${rc(h.x+6,h.y-20,10,6,"#cfd8e8",2)}</g>`+`${ci(h.x+19,h.y-17,1.6,"#fff7b0",0,'class="flick"')}${ci(h.x+16,h.y-25,1.3,"#fff7b0",0,'class="flick"')}`;
@@ -26,6 +19,68 @@ function charSVG(k,st,sit,mode){
  if(st==="ask")s+=`<g class="pulse">${ci(bx,by,10,"#f5a623",1)}${tx(bx,by+4.5,"!",14,"#0a0a0f","middle",700,'stroke="none"')}</g>`;
  if(st==="fog")s+=`<g>${ci(bx,by,9,"#aaa9a0",1)}${tx(bx,by+4.5,"?",13,"#0a0a0f","middle",700,'stroke="none"')}</g>`;
  return s;}
+function charSVG(k,st,sit,mode){
+ if(k==="cloud")return cloudChar(st);
+ let pose="idle",closed=false;
+ if(mode==="walk")pose="walk";
+ else if(sit)pose=(st==="off"||st==="idle")?"sleep":"sit";
+ else if(st==="work")pose="work";
+ else if(st==="ask")pose="hand";
+ else if(st==="off"||st==="idle")closed=true;
+ const sn=mixSnap(k,pose,closed);
+ return `<g${st==="work"?' class="bob"':""}>${sn.svg}</g>`+mixProps(k,st,{hold:mixSnap(k,"work",false).hold,top:sn.top});}
+
+/* ============ live motion: one crew rig per worker, driven only by what scene.js already shows ============
+   scene.js calls liveMount when a worker's drawn state changes and liveHandover when a change really moves to the next stage.
+   Nothing here decides who does what. Reduced motion, still mode and the older looks keep the static snapshots above.
+   One shared loop, capped at 30 fps for people who walk or work and about 10 fps for everyone else, stopped while the tab is hidden. */
+const LIVE={set:new Set(),raf:0,last:0};
+const SVGNS="http://www.w3.org/2000/svg";
+function liveOn(){return !reduce&&!STILL&&LOOK==="mix"&&typeof Crew!=="undefined";}
+function liveDrop(w){if(w.live){LIVE.set.delete(w);w.live=null;w.burst=null;clearTimeout(w.bt);}}
+function liveMount(w,c,p,st){
+ const m=MIXKIND[c.kind];
+ if(!liveOn()||!m||c.kind==="cloud"){liveDrop(w);return false;}
+ if(!w.live){const L=Crew.create(m.k,{style:"mix",palette:m.pal,scale:.9});L.setPos(0,0);
+  const fg=document.createElementNS(SVGNS,"g"),pg=document.createElementNS(SVGNS,"g"),cg=document.createElementNS(SVGNS,"g");
+  fg.appendChild(L.el);fg.appendChild(pg);fg.appendChild(cg);w.inner.replaceChildren(fg);
+  w.live=L;w.lfg=fg;w.lpg=pg;w.lcg=cg;w.acc=0;w.pk="";LIVE.set.add(w);}
+ if(p.fog){w.lfg.setAttribute("filter","url(#gray)");w.lfg.setAttribute("opacity",".7");}else{w.lfg.removeAttribute("filter");w.lfg.removeAttribute("opacity");}
+ w.lp={k:c.kind,st:p.st==="fog"?"fog":st==="off"?"off":st,sit:p.sit,tx:rorg(p.room).x+p.pos[0]};
+ liveState(w);liveStart();return true;}
+function liveState(w){const a=w.lp,L=w.live;if(!a||!L)return;
+ const b=w.burst&&w.burst.until>performance.now()?w.burst:null;
+ let pose="idle",closed=false,moving=0;
+ if(b)pose=b.pose;
+ else if(w.walk){pose="walk";moving=1;}
+ else if(a.sit)pose=(a.st==="off"||a.st==="idle")?"sleep":"sit";
+ else if(a.st==="work")pose="work";
+ else if(a.st==="ask")pose="hand";
+ else closed=a.st==="off"||a.st==="idle";
+ L.setState(pose);L.moving=moving;L.forceShut=closed;
+ if(w.walk&&!b){const dx=a.tx-(w.x==null?a.tx:w.x);if(Math.abs(dx)>1)L.setFacing(dx<0?-1:1);}else L.setFacing(1);
+ const shown=b||w.walk||a.sit?"":a.st,key=a.k+"|"+shown;
+ if(w.pk!==key){w.pk=key;w.lpg.innerHTML=shown?mixProps(a.k,shown,{hold:mixSnap(a.k,"work",false).hold,top:mixSnap(a.k,"idle",false).top}):"";}
+ if(b&&b.crate){if(!w.lcr||w.lcr.col!==b.crate){w.lcg.replaceChildren();const g=Crew.makeCrate("mix",b.crate,.8);w.lcg.appendChild(g);w.lcr={col:b.crate};}w.lcg.setAttribute("display","inline");}
+ else w.lcg.setAttribute("display","none");}
+function liveStart(){if(LIVE.raf||document.hidden||!LIVE.set.size)return;LIVE.last=performance.now();LIVE.raf=requestAnimationFrame(liveFrame);}
+function liveFrame(ts){LIVE.raf=0;if(document.hidden||!LIVE.set.size)return;
+ const dt=Math.min(.1,(ts-LIVE.last)/1000);
+ if(dt>=.032){LIVE.last=ts;
+  LIVE.set.forEach(w=>{if(!w.g.isConnected||!w.live){LIVE.set.delete(w);return;}
+   const L=w.live;w.acc+=dt;const busy=L.moving||L.state==="work"||L.state==="carry"||L.state==="hand";
+   if(!busy&&w.acc<.09)return;
+   L.tick(w.acc);w.acc=0;
+   if(w.lcg.getAttribute("display")==="inline"){const hp=L.holdPoint();w.lcg.setAttribute("transform",`translate(${hp.x.toFixed(1)},${(hp.y-4).toFixed(1)})`);}});}
+ LIVE.raf=requestAnimationFrame(liveFrame);}
+document.addEventListener("visibilitychange",()=>{if(document.hidden){cancelAnimationFrame(LIVE.raf);LIVE.raf=0;}else liveStart();});
+/* a change really moved from one stage to the next: the worker in the room it leaves holds the crate out, it then crosses, and the worker in the room it reaches reaches for it */
+function liveHandover(o,from,to,c){if(!liveOn()||!LIVE.set.size)return;
+ const ok=r=>WK.find(w=>w.live&&w.room===STAGE_ROOM[r]&&!w.walk&&!w.burst&&["work","ask","idle"].includes(w.state)&&!(w.lp&&w.lp.sit));
+ const giver=ok(from),recv=ok(to),CARRY=900,FLY=1700;
+ const burst=(w,pose,ms,crate)=>{w.burst={pose,until:performance.now()+ms,crate};liveState(w);clearTimeout(w.bt);w.bt=setTimeout(()=>{w.burst=null;liveState(w);},ms+30);};
+ if(giver){burst(giver,"carry",CARRY,AREAC[c.area]||"#9aa3b5");o.dl=CARRY+"ms";o.g.style.opacity="0";setTimeout(()=>{o.g.style.opacity="";},CARRY);}
+ if(recv&&recv!==giver)setTimeout(()=>{if(recv.live&&!recv.walk)burst(recv,"hand",1600);},(giver?CARRY:0)+FLY-200);}
 
 /* ============ light: wider pools that add to the wall behind them, weaker in daylight ============ */
 lampGlow=function(x,y,rx,ry,id="glA",op=1){const k=phaseNow()==="day"?.3:phaseNow()==="dawn"||phaseNow()==="dusk"?.7:1;
