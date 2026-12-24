@@ -152,10 +152,47 @@ class SweepTests(unittest.TestCase):
     def test_markdown_and_totals(self):
         result = sweep.sweep_repository(self.client(), "o/r")
         totals = sweep.summarise([result])
-        self.assertEqual({"eligible": 1, "review": 0, "major": 1, "security": 1, "alert_dev": 0}, totals)
+        self.assertEqual(
+            {"eligible": 1, "review": 0, "major": 1, "security": 1, "alert_dev": 0, "code_scanning": 0, "secret_scanning": 0},
+            totals,
+        )
         text = sweep.render_markdown([result], "2026-12-17T00:00:00Z")
         self.assertIn("Recommend-only", text)
         self.assertIn("[major] #2", text)
+
+    def test_scanning_counts_and_unreadable_notes(self):
+        client = self.client()
+        client.routes["/repos/o/r/code-scanning/alerts"] = [{"number": 1}, {"number": 2}]
+        client.routes["/repos/o/r/secret-scanning/alerts"] = GitHubApiError(404, "GET", "p", "disabled")
+        result = sweep.sweep_repository(client, "o/r")
+        self.assertEqual(2, result["code_scanning"])
+        self.assertIsNone(result["secret_scanning"])
+        self.assertTrue(any("secret-scanning not readable" in n for n in result["notes"]))
+        self.assertEqual(2, sweep.summarise([result])["code_scanning"])
+        kinds = [r["ref"] for r in sweep.drawer_reports([result]) if r["ref"].endswith("scanning")]
+        self.assertEqual(["code-scanning"], kinds)
+
+    def test_private_repositories_filters_archived_forks_and_owner(self):
+        client = self.client()
+        client.routes["/user/repos"] = [
+            {"full_name": "me/a", "private": True},
+            {"full_name": "me/old", "private": True, "archived": True},
+            {"full_name": "me/f", "private": True, "fork": True},
+            {"full_name": "org/b", "private": True},
+            {"full_name": "me/pub", "private": False},
+        ]
+        self.assertEqual(["me/a", "org/b"], sweep.private_repositories(client))
+        self.assertEqual(["me/a"], sweep.private_repositories(client, "me"))
+
+    def test_private_repository_name_never_reaches_the_drawer(self):
+        result = sweep.sweep_repository(self.client(), "o/r")
+        result["repository"] = "o/secret-name"
+        result["private"] = True
+        reports = sweep.drawer_reports([result])
+        self.assertTrue(reports)
+        for report in reports:
+            self.assertEqual("private-repo", report["repo"])
+            self.assertNotIn("secret-name", json.dumps(report))
 
     def test_post_drawer_sends_bearer_and_never_prints_token(self):
         seen = []

@@ -4,7 +4,7 @@ Implements ADR-0020. The sweep is read only: it never merges, closes, approves o
 
 ```bash
 export ATLAS_DEPENDABOT_READ_TOKEN=...   # entered by you in your shell, never in chat or a file
-python3 scripts/dependabot_weekly_sweep.py
+python3 scripts/dependabot_weekly_sweep.py --include-private --owner AtlasReaper311
 ```
 
 It reads the active repositories in `policy/estate-registry.json` (or each `--repo owner/name`), writes `sweep.json` and `sweep.md` to the temporary directory, and prints the summary.
@@ -27,6 +27,8 @@ It reads the active repositories in `policy/estate-registry.json` (or each `--re
 
 ## Limits
 
-- The registry lists public repositories only. Private repositories are swept with `--repo`.
+- The registry lists public repositories only. `--include-private` adds the token owner's non-archived, non-fork private repositories (optionally limited with `--owner`), found through `/user/repos`. The token must be able to read them, and a cloud session must have each one attached before the alerts API answers.
+- Open code scanning and secret scanning alerts are counted per repository. Only counts are read, never alert contents. A repository with either feature off, or a token that cannot read it, gets a NOTE and a null count, never a clean result.
+- Drawer reports for private repositories use the name `private-repo` and a short hash in the ref, because the drawer feeds a public status page. The full name appears only in the local `sweep.md` and `sweep.json`.
 - The token needs read access to pull requests, checks, Dependabot alerts and Actions variables. A permission the token lacks shows as a NOTE on that repository, not as a clean result.
 - Alert scope (`runtime` or `development`) is GitHub's own value for the dependency.
