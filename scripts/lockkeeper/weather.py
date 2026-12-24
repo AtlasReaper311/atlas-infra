@@ -126,7 +126,8 @@ class Weather:
                 json.dump(reading, fh)
             os.replace(tmp, target)
         except OSError:
-            pass
+            # A failed cache write only costs the warm start after a restart. The reading stays in memory and is served.
+            return
 
     def refresh(self) -> bool:
         """One fetch. Returns True when a new reading was stored. Makes no request without a position."""
