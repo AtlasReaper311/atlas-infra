@@ -1,0 +1,2 @@
+# /etc/sudoers.d/lockkeeper-ops  (mode 0440). One command, one unit, no password prompt, nothing else.
+atlas ALL=(root) NOPASSWD: /usr/bin/systemctl restart lockkeeper.service

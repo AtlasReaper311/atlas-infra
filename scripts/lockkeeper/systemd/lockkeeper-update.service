@@ -1,0 +1,13 @@
+[Unit]
+Description=Lock house updater (checks a new version before and after switching, rolls back on failure)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=atlas
+StateDirectory=lockkeeper
+Environment=LOCKKEEPER_STATE_DIR=/var/lib/lockkeeper
+ExecStart=/usr/bin/python3 /home/atlas/atlas-infra/scripts/lockkeeper/updater.py --repo /home/atlas/atlas-infra --host 100.85.6.55 --port 8787 --systemd-unit lockkeeper --apply
+TimeoutStartSec=900
+PrivateTmp=true

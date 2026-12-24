@@ -246,6 +246,35 @@ The lock house page is no longer one file. `scripts/lockkeeper/static/index.html
 
 Behaviour fixes in the same change: a failed refresh now shows one replaceable line (it no longer grows), phone pills wrap with a "More" button and a "More rooms below" cue, text scales on large screens, rooms, crew and crates can be reached with Tab and opened with Enter or Space, Escape closes a sheet, and the headline says "I cannot see the estate status" when the status is unreadable. A "House sees N of 4" pill lists each source the page can and cannot read, separate from whether the estate is fine.
 
+## Watchdog and updater (runs things, needs Atlas's approval before install)
+
+Two small programs keep the page running and current. They may touch only the house's own page unit or task (the name must start with `lockkeeper`, case-insensitive) and the house's own checkout. No token, no GitHub API, no provider, no estate service.
+
+**Watchdog** (`watchdog.py`, once a minute). Probes `/api/health`. It restarts the page only after 3 failed probes in a row, at most 3 times an hour, at least 3 minutes apart, then stops and records one "needs you" line until the hour has passed, so it cannot loop. After a restart it waits up to 60 seconds for an answer and records whether the page recovered. A page that answers but reports a `warn` or `bad` light is not restarted: a restart would not fix a full disk or a missing source.
+
+**Updater** (`updater.py`, every 15 minutes). `git fetch origin main`, then:
+
+1. Refuses (one "needs you" line per new commit) if the checkout has local changes, is not on `main`, or cannot fast-forward. It never discards anyone's work.
+2. Checks the new commit before switching, in a throw-away worktree: every `.py` file compiles, the Lockkeeper tests pass, and a trial copy of the server starts on a spare loopback port and serves `/api/health` and `/`. If any step fails the house stays where it is and that commit is skipped until a newer one arrives.
+3. Switches with `git merge --ff-only`, restarts the page, and waits for `/api/health` to report the new commit as its `version`.
+4. If the page does not come up on the new commit, it resets to the last commit that was answering, restarts, confirms, and records a rollback. If that also fails it records a loud failure and stops.
+
+Both share one lock, so they never act at the same moment. Both write plain-sentence lines to `repairs.jsonl` in the state folder. The page reads them into `/api/health` (`repairs`) and `/api/canal` (`house.repairs`), and the crew voice posts each once as Tick (a routine restart is labelled REPAIRED; a rollback or refusal is labelled STUCK). Neither program prints command output into the log, so no path or address can reach Discord.
+
+Without `--apply` both only print what they would do and change nothing.
+
+### Forge (systemd)
+
+`scripts/lockkeeper/systemd/install-forge-ops.sh`, run on Forge step by step. It installs a drop-in giving the page a state folder (`/var/lib/lockkeeper`) and the peer address, one sudoers rule (`atlas` may run only `systemctl restart lockkeeper.service` with no password), and two timers. Rollback lines are at the end of that file.
+
+### Core (Windows Task Scheduler)
+
+`scripts/lockkeeper/windows/install-ops.ps1 -ServerTask <task> -TailscaleIp <ip> -Install` creates `LockkeeperWatchdog` (every minute) and `LockkeeperUpdater` (every 15 minutes), both limited rights and hidden. Run without `-Install` first to see exactly what it would create. `-Remove` deletes only those two tasks. The page's own task name must start with `Lockkeeper`. The task restart is "end task, run task", so the page's start script must stop any older copy first (it already does). Set `LOCKKEEPER_PEER_URL=http://100.85.6.55:8787` in the page's environment on Core.
+
+### Not tested here
+
+The Python logic is tested against real git repositories and a simulated page (restart limits, cooldown, lock, rollback, refusal, dry run, name allow-list). `systemctl`, `sudo` and `schtasks` were not run from the build environment, so the first install on each machine should be the dry run, then one manual run with `--apply`.
+
 ## "Do this next" card
 
 `js/next.js` picks one thing from data the page already holds and says why. Fixed order, shown on the card: unreadable GitHub (says it cannot tell), then stuck things (a failed check, then the failed-jobs drawer), then what waits for Atlas, then drafts untouched for more than the dusty-shelf limit, then "Nothing needs doing". It never guesses a time and never claims "nothing is stuck" when the drawer cannot be read. "Show me" opens the same sheet a tap on the crate or shelf would.

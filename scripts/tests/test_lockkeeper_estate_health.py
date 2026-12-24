@@ -284,6 +284,20 @@ class HealthTests(unittest.TestCase):
         self.ledger.record("drawer", True)
         self.assertEqual(self.payload()["state"], "ok")
 
+    def test_peer_house_down_is_warn_never_bad_and_never_posts(self) -> None:
+        from lockkeeper import crew_voice
+        self.sources = ["estate_status", "peer_house"]
+        for s in self.sources:
+            self.ledger.record(s, True)
+        self.selftest()
+        for _ in range(10):
+            self.ledger.record("peer_house", False, OSError())
+        p = self.payload()
+        self.assertEqual(p["state"], "warn")
+        self.assertEqual(next(c for c in p["checks"] if c["id"] == "source:peer_house")["state"], "warn")
+        canal = {"boats": [], "drawer": {"state": "ok", "entries": []}, "sources": {"pull_requests": "ok"}, "crew": {"available": False}, "house": {"state": p["state"], "repairs": p["repairs"]}}
+        self.assertEqual(crew_voice.events(canal), [])
+
     def test_crew_unavailable_is_warn_not_bad(self) -> None:
         self.selftest(crew=CREW_STALE)
         p = self.payload()
