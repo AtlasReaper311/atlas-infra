@@ -216,6 +216,7 @@ class CanalTests(unittest.TestCase):
         c = canal(self._one_pr_fetch([], wf, {"state": "pending", "total_count": 0}))
         one = next(b for b in c["boats"] if b["number"] == 5)
         self.assertEqual((one["checks"], one["checks_seen"], one["checks_failed"], one["checks_partial"]), ("approval", True, False, False))
+        self.assertEqual(one["stage"], "ready")
 
     def test_none_found_only_when_everything_was_read_and_empty(self) -> None:
         c = canal(self._one_pr_fetch([], [], {"state": "pending", "total_count": 0}))

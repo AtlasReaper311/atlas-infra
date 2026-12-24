@@ -66,7 +66,7 @@ def stage_for(draft: bool, merged: bool, checks: str) -> str:
         return "shipped"
     if draft:
         return "waiting"
-    return "ready" if checks == "green" else "checking"
+    return "ready" if checks in ("green", "approval") else "checking"
 
 
 class GitHubReader:
