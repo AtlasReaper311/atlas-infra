@@ -284,12 +284,84 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(json.loads(self.request("GET", "/api/canal").read())["read_only"], True)
         self.assertEqual(self.request("GET", "/etc/passwd").status, 404)
 
+    def test_old_canal_page_and_crew_route(self) -> None:
+        old = self.request("GET", "/canal")
+        self.assertEqual(old.status, 200)
+        self.assertIn(b"A night canal", old.read())
+        crew = json.loads(self.request("GET", "/api/crew").read())
+        self.assertIn("available", crew)
+
     def test_every_write_method_is_refused(self) -> None:
         for method in ("POST", "PUT", "PATCH", "DELETE"):
             self.assertEqual(self.request(method, "/api/canal").status, 405, method)
 
     def test_refuses_all_interfaces_by_default(self) -> None:
         self.assertEqual(server.main(["--host", "0.0.0.0"]), 2)
+
+
+class CrewAndPageTests(unittest.TestCase):
+    NOW = __import__("datetime").datetime(2026, 12, 24, 12, 0, 0, tzinfo=__import__("datetime").timezone.utc)
+
+    def payload(self, **over):
+        base = {"schema": 1, "written_at": "2026-12-24T11:59:30+00:00", "sessions": [{"state": "busy", "repo": "atlas-infra", "name": "secret session", "cwd": "C:/Users/x/atlas-infra"}], "jobs": {"total": 28, "running": ["the 12:00 digest"], "failed": ["a private job"]}, "reporter": {"state": "not_scheduled"}}
+        base.update(over)
+        return base
+
+    def test_no_reader_means_not_available_never_empty_crew(self) -> None:
+        self.assertEqual(spine.crew_state({}, self.NOW), {"available": False, "reason": "not_configured"})
+        self.assertEqual(spine.crew_state({spine.CREW_FILE_ENV: "/no/such/file.json"}, self.NOW)["reason"], "no_file")
+
+    def test_good_payload_is_shrunk_and_keeps_no_private_fields(self) -> None:
+        crew = spine.crew_from_payload(self.payload(), self.NOW)
+        self.assertTrue(crew["available"])
+        self.assertEqual(crew["sessions"], [{"state": "busy", "repo": "atlas-infra"}])
+        text = json.dumps(crew)
+        for private in ("secret session", "C:/Users", "cwd", "name"):
+            self.assertNotIn(private, text)
+
+    def test_old_or_odd_payloads_are_stale_or_unreadable(self) -> None:
+        self.assertEqual(spine.crew_from_payload(self.payload(written_at="2026-12-24T11:50:00+00:00"), self.NOW)["reason"], "stale")
+        self.assertEqual(spine.crew_from_payload(self.payload(written_at="2027-01-01T00:00:00+00:00"), self.NOW)["reason"], "stale")
+        self.assertEqual(spine.crew_from_payload(self.payload(written_at="not a date"), self.NOW)["reason"], "unreadable")
+        self.assertEqual(spine.crew_from_payload({"schema": 2}, self.NOW)["reason"], "unreadable")
+        self.assertEqual(spine.crew_from_payload("nope", self.NOW)["reason"], "unreadable")
+
+    def test_bad_session_values_are_dropped_and_paths_flattened(self) -> None:
+        crew = spine.crew_from_payload(self.payload(sessions=[{"state": "weird", "repo": "x"}, {"state": "idle", "repo": "a/b\\c"}] + [{"state": "idle", "repo": "r"}] * 8), self.NOW)
+        self.assertEqual(crew["sessions"][0], {"state": "idle", "repo": "a b c"})
+        self.assertLessEqual(len(crew["sessions"]), 4)
+
+    def test_file_is_read_and_forge_can_follow_core(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "crew.json"
+            data = self.payload(written_at=self.NOW.isoformat())
+            path.write_text(json.dumps(data), encoding="utf-8")
+            self.assertTrue(spine.crew_state({spine.CREW_FILE_ENV: str(path)}, self.NOW)["available"])
+            path.write_text("{broken", encoding="utf-8")
+            self.assertEqual(spine.crew_state({spine.CREW_FILE_ENV: str(path)}, self.NOW)["reason"], "unreadable")
+        core = {"available": True, "written_at": self.NOW.isoformat(), "sessions": [{"state": "idle", "repo": "ramone-voice"}], "jobs": {"total": 3, "running": [], "failed": []}, "reporter": {"state": "idle"}}
+        got = spine.crew_state({spine.CREW_URL_ENV: "http://100.1.2.3:8787"}, self.NOW, fetch=lambda url, h: core)
+        self.assertTrue(got["available"])
+        self.assertEqual(got["sessions"][0]["repo"], "ramone-voice")
+
+        def down(url: str, headers: dict) -> dict:
+            raise urllib.error.URLError("unreachable")
+
+        self.assertEqual(spine.crew_state({spine.CREW_URL_ENV: "http://100.1.2.3:8787"}, self.NOW, fetch=down)["reason"], "pc_unreachable")
+        self.assertEqual(spine.crew_state({spine.CREW_URL_ENV: "http://100.1.2.3:8787"}, self.NOW, fetch=lambda u, h: {"available": False, "reason": "stale"})["reason"], "stale")
+
+    def test_canal_carries_crew_and_source_label(self) -> None:
+        c = spine.build_canal(fetch=fake_fetch(), env={}, reader=None)
+        self.assertEqual(c["crew"]["available"], False)
+        self.assertTrue(c["sources"]["crew"].startswith("fog"))
+
+    def test_page_has_no_external_hosts_and_hides_example_label_by_default(self) -> None:
+        html = (Path(server.__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("fonts.googleapis", html)
+        self.assertNotIn("http://", html.replace("http://www.w3.org/2000/svg", ""))
+        self.assertIn('id="tag" style="display:none"', html)
+        self.assertTrue((Path(server.__file__).parent / "static" / "canal.html").exists())
 
 
 if __name__ == "__main__":

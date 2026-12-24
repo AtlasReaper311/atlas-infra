@@ -79,3 +79,34 @@ The search call needs no extra permission beyond access to the repositories. Whe
 `scripts/lockkeeper/reporter.py` writes a short report from the Lockkeeper canal JSON. It counts the facts itself and can ask a local model (default: whatever Ramone's llama-server serves, set with `REPORTER_MODEL_URL` and `REPORTER_MODEL`) to word them. If the model is off, or its wording drops a count, it posts the plain version and says so. Unreadable sources are named, never counted as zero.
 
 It prints by default. `--post` sends to the Discord webhook in `REPORTER_WEBHOOK_URL`, which the operator enters through a hidden prompt on Core. Nothing here is scheduled, and it changes nothing in the estate. Run: `python3 scripts/lockkeeper/reporter.py`. Tests: `cd scripts/tests && python3 -m unittest test_lockkeeper_reporter`.
+
+## The lock house (default page)
+
+`/` is now the lock house: one cut-away building on the canal, drawn in SVG. Rooms are jobs and crates are changes on GitHub.
+
+| Room | What it shows | Where it comes from |
+| --- | --- | --- |
+| Workshop | Drafts, and changes with a failed check | GitHub pull requests and checks |
+| Testing bench | Open changes whose checks are running, passed or not yet seen | GitHub checks |
+| Atlas's office | Changes that need a yes (checks passed, or waiting for approval to run) | GitHub checks |
+| Loading dock | Changes merged in the last day (merged, not necessarily live) | GitHub |
+| Ramone's room | Estate status, alerts, failed-jobs list | atlas-notify |
+| Night desk, Reporter's corner, the Claudes | Running scheduled jobs, the Reporter, Claude sessions on the PC | the PC reader (below) |
+
+Rules the page follows:
+
+- Real data only. Example data exists only behind `#demo-...` and carries an on-screen label.
+- A source that cannot be read is shown as fog ("cannot see", a grey worker with a "?"), never as empty, resting or fine.
+- Without the PC reader, the Claudes, Tick and Quill are greyed out with "Can't see yet". If the reader's file is older than five minutes they show "Can't see, PC may be off".
+- Crates move between rooms with an animation only when a real change moves between two refreshes. There is no looping story.
+- The morning meeting is built in the page from the last day's facts. It does not need the Reporter.
+- The old canal page is still served at `/canal`.
+
+### Crew contract
+
+`/api/canal` carries a `crew` object. `/api/crew` serves the same object on its own.
+
+- `LOCKKEEPER_CREW_FILE`: path to the JSON file the PC reader writes (schema 1: `written_at`, `sessions` with only `state` and `repo`, `jobs` with `total`, `running`, `failed`, and `reporter.state`). Files older than 300 seconds are treated as stale.
+- `LOCKKEEPER_CREW_URL`: on Forge, the address of Core's page over Tailscale. Forge reads Core's `/api/crew`. If Core does not answer, the crew shows "Can't see, PC is off".
+
+The page never receives session names, prompts, working directories or file contents. `crew_from_payload` drops anything outside the schema.

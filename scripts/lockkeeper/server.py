@@ -9,7 +9,9 @@ The default host is 127.0.0.1. Binding 0.0.0.0 is refused unless --allow-any-int
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
+import os
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,7 +20,7 @@ from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from lockkeeper.spine import build_canal  # noqa: E402
+from lockkeeper.spine import build_canal, crew_state  # noqa: E402
 
 STATIC = Path(__file__).resolve().parent / "static"
 CACHE_SECONDS = 30
@@ -49,6 +51,10 @@ def make_handler(provider: Callable[[], dict[str, Any]]) -> type[BaseHTTPRequest
             path = self.path.split("?", 1)[0]
             if path in {"/", "/index.html"}:
                 self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
+            elif path == "/canal":
+                self._send(200, (STATIC / "canal.html").read_bytes(), "text/html; charset=utf-8")
+            elif path == "/api/crew":
+                self._send(200, json.dumps(crew_state(os.environ, datetime.datetime.now(datetime.timezone.utc))).encode("utf-8"), "application/json")
             elif path == "/api/canal":
                 now = time.monotonic()
                 if cache["body"] is None or now - cache["at"] > CACHE_SECONDS:
