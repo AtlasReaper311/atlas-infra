@@ -544,3 +544,16 @@ class NotesLetterTests(unittest.TestCase):
         self.assertIn("I cannot see the notes list", text)
         body = text[text.index("function lettersText"):text.index("function openSheet")]
         self.assertNotIn("innerHTML", body)
+
+    def test_live_motion_is_only_driven_by_scene_hooks_and_respects_reduced_motion(self) -> None:
+        js = Path(server.__file__).parent / "static" / "js"
+        art = (js / "art.js").read_text(encoding="utf-8")
+        scene = (js / "scene.js").read_text(encoding="utf-8")
+        for fn in ("liveMount", "liveHandover"):
+            self.assertIn("function " + fn, art)
+            self.assertIn(fn, scene)
+        self.assertIn("!reduce&&!STILL&&LOOK===\"mix\"", art)
+        self.assertIn("document.hidden", art)
+        self.assertEqual(art.count("requestAnimationFrame("), 2)
+        self.assertNotIn("setInterval", art)
+        self.assertNotIn("Math.random", art)
