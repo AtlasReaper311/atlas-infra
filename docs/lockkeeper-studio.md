@@ -298,3 +298,7 @@ The "Today" pill opens a sheet counted from what the house can see right now: me
 ## Sound
 
 Off by default and never saved. Press "Sound: off" to turn it on. Everything is made in the browser (no audio files): a soft room tone, a two-note chime when something new waits for Atlas, a three-note rising phrase when a change really merges, and one low gentle note when a check newly fails (never an alarm). Nothing plays from example data, while the tab is hidden, or on first load.
+
+## Browser checks in CI
+
+`scripts/lockkeeper/browser/` holds a small browser test (Playwright 1.63.0, exact pin and lockfile) run by `.github/workflows/lockkeeper-browser.yml`. It starts the house server on localhost and answers every `/api/` call itself, so it never reaches GitHub, the estate or any secret. It checks a phone (no sideways scroll, subtitle visible, pills inside the screen), a 720-high laptop, a 2560 wide screen (text scales up), a failed refresh (one replaceable line that clears on recovery), the keyboard (Tab reaches a room, Enter opens, Escape closes and returns focus) and TV mode under reduced motion. The workflow runs only when `scripts/lockkeeper/**` or itself changes, has read-only permissions, uses actions pinned to commit SHAs, and is not a required check. To run it locally: start `python3 scripts/lockkeeper/server.py --port 8791`, then in `scripts/lockkeeper/browser` run `npm ci` and `npm test`.
