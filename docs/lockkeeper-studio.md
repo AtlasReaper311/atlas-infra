@@ -201,6 +201,12 @@ The house page can show a "Leave a note" link: start the house server with `--no
 
 `scripts/lockkeeper/windows/fire-routine-test.ps1` sends one start request with the fixed text "test 1" to a scheduled task's API trigger. It asks for the Fire URL and, with a hidden prompt, the task token. Nothing secret is saved: the token stays in memory for that run, is never printed, and no encryption is used, so it works over `ssh -t`. A marker file is written before sending and the script refuses a second start until `-Forget` deletes it. It is not part of the house and nothing schedules it.
 
+### Ramone's notes and the letter on the workshop desk
+
+`LOCKKEEPER_NOTES_RAMONE` (addresses that are also in `LOCKKEEPER_NOTES_ALLOW`) marks those devices as Ramone. The service stamps their notes "Left by Ramone, approved by Atlas in Discord (approval <ref>, as reported by Ramone, not checked here)", or "Left by Ramone, no approval recorded" when no reference is sent. The approval reference is the only field Ramone's request can supply for this, it must be a short plain reference, and the service cannot check it. Ramone's device cannot mark a note done; only Atlas's devices can. An Atlas device cannot set the approval or claim to be Ramone.
+
+The house server reads the same log read only (`LOCKKEEPER_NOTES_FILE`, `/api/notes`, open notes only, at most 50). A letter appears on the workshop wall when notes are waiting, with an amber R when one came from Ramone. Tap the workshop to read them (text only). If the notes list cannot be read the sheet says so and does not claim there are none.
+
 ## Estate room and health light (read only)
 
 Two more GET endpoints, with the full contract and example payloads in `docs/lockkeeper/estate-health-contract.md` and `docs/lockkeeper/examples/`.

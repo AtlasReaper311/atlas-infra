@@ -33,6 +33,23 @@ SECURITY_HEADERS = {
 }
 
 
+def notes_state(env: dict[str, str]) -> dict[str, Any]:
+    """Open notes for the letter on the workshop desk. Read only: it opens the notes log for reading and never writes."""
+    path = env.get("LOCKKEEPER_NOTES_FILE", "")
+    if not path:
+        return {"available": False, "reason": "not_configured"}
+    if not os.path.exists(path):
+        return {"available": True, "notes": []}
+    try:
+        from lockkeeper.notes_service import Store  # noqa: PLC0415
+
+        notes = [n for n in Store(path).notes() if n["status"] == "open"]
+    except (OSError, ValueError):
+        return {"available": False, "reason": "unreadable"}
+    keep = ("id", "repo", "text", "off_limits", "written_by", "by", "created_at")
+    return {"available": True, "notes": [{k: n.get(k) for k in keep} for n in notes[-50:]]}
+
+
 def notes_link(notes_url: str) -> str:
     """A plain link to the separate notes page. Only plain http or https addresses are accepted."""
     if not notes_url.startswith(("http://", "https://")) or any(c in notes_url for c in "\"'<>\\ "):
@@ -64,6 +81,8 @@ def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "", ho
                 self._send(200, (STATIC / "canal.html").read_bytes(), "text/html; charset=utf-8")
             elif path == "/api/crew":
                 self._send(200, json.dumps(crew_state(os.environ, datetime.datetime.now(datetime.timezone.utc))).encode("utf-8"), "application/json")
+            elif path == "/api/notes":
+                self._send(200, json.dumps(notes_state(os.environ)).encode("utf-8"), "application/json")
             elif path == "/api/estate" and house is not None:
                 self._send(200, dumps(house.estate()), "application/json")
             elif path == "/api/health" and house is not None:

@@ -17,6 +17,8 @@ Safety rules, all enforced here and tested:
 
 Environment:
   LOCKKEEPER_NOTES_FILE    default ./lockkeeper-notes.jsonl
+  LOCKKEEPER_NOTES_RAMONE  comma separated addresses (also in the allowlist) that are Ramone, not Atlas.
+                           Notes from them are stamped "Left by Ramone ..." and marked by="ramone".
   LOCKKEEPER_NOTES_ALLOW   comma separated devices allowed, each "address=label", for example
                            100.64.0.5=Mac,100.64.0.6=phone. A bare address uses itself as the label.
 
@@ -83,7 +85,7 @@ class Store:
         by_id: dict[str, dict[str, Any]] = {}
         for e in self._events():
             if e.get("event") == "created" and isinstance(e.get("id"), str):
-                by_id[e["id"]] = {"id": e["id"], "repo": e.get("repo", ""), "text": e.get("text", ""), "off_limits": e.get("off_limits", ""), "written_by": e.get("written_by", "unknown"), "created_at": e.get("at"), "status": "open"}
+                by_id[e["id"]] = {"id": e["id"], "repo": e.get("repo", ""), "text": e.get("text", ""), "off_limits": e.get("off_limits", ""), "written_by": e.get("written_by", "unknown"), "by": e.get("by", "atlas"), "approval": e.get("approval", ""), "created_at": e.get("at"), "status": "open"}
             elif e.get("event") == "done" and e.get("id") in by_id:
                 by_id[e["id"]]["status"] = "done"
                 by_id[e["id"]]["done_at"] = e.get("at")
@@ -93,7 +95,7 @@ class Store:
         with open(self.path, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(event) + "\n")
 
-    def add(self, repo: Any, text: Any, off: Any, now: datetime.datetime, written_by: str = "") -> tuple[dict[str, Any] | None, str | None]:
+    def add(self, repo: Any, text: Any, off: Any, now: datetime.datetime, written_by: str = "", by: str = "atlas", approval: str = "") -> tuple[dict[str, Any] | None, str | None]:
         repo, text, off = str(repo or "").strip(), str(text or "").strip(), str(off or "").strip()
         if not REPO.match(repo):
             return None, "The repo must be a plain name such as atlas-infra."
@@ -109,7 +111,7 @@ class Store:
             if sum(1 for n in notes if str(n.get("created_at", ""))[:10] == today) >= MAX_PER_DAY:
                 return None, "The daily limit of new notes is reached."
             note_id = uuid.uuid4().hex[:12]
-            self._append({"event": "created", "id": note_id, "repo": repo, "text": text, "off_limits": off, "written_by": written_by, "at": now.isoformat(timespec="seconds")})
+            self._append({"event": "created", "id": note_id, "repo": repo, "text": text, "off_limits": off, "written_by": written_by, "by": by, "approval": approval, "at": now.isoformat(timespec="seconds")})
             return {"id": note_id}, None
 
     def done(self, note_id: str, now: datetime.datetime) -> bool:
@@ -126,12 +128,25 @@ def render_page(house_url: str = "") -> bytes:
     return PAGE.replace("__BACK__", back).encode()
 
 
-def make_handler(store: Store, allow: dict[str, str], own_host: Any, house_url: str = ""):
+APPROVAL = re.compile(r"^[A-Za-z0-9._:-]{1,80}$")
+
+
+def stamp(label: str, is_ramone: bool, approval: str) -> str:
+    """The stamp the service itself writes. The body can only supply the approval reference, never the stamp."""
+    if not is_ramone:
+        return f"Left from Atlas's {label}"
+    if approval:
+        return f"Left by Ramone, approved by Atlas in Discord (approval {approval}, as reported by Ramone, not checked here)"
+    return "Left by Ramone, no approval recorded"
+
+
+def make_handler(store: Store, allow: dict[str, str], own_host: Any, house_url: str = "", ramone: frozenset[str] = frozenset()):
     class Handler(BaseHandler):
         pass
 
     Handler.store, Handler.allow, Handler.own_host = store, allow, staticmethod(own_host)
     Handler.page = render_page(house_url)
+    Handler.ramone = ramone
     return Handler
 
 
@@ -140,6 +155,7 @@ class BaseHandler(BaseHTTPRequestHandler):
     allow: dict[str, str]
     own_host: Any
     page: bytes = b""
+    ramone: frozenset[str] = frozenset()
     server_version = "LockkeeperNotes"
 
     def log_message(self, *args: Any) -> None:  # no request text is logged
@@ -208,10 +224,18 @@ class BaseHandler(BaseHTTPRequestHandler):
             return
         now = datetime.datetime.now(datetime.timezone.utc)
         m = re.fullmatch(r"/notes/([0-9a-f]{12})/done", self.path)
+        is_ramone = self.client_address[0] in self.ramone
+        approval = str(data.get("approval") or "").strip() if is_ramone else ""
+        if approval and not APPROVAL.match(approval):
+            self._json(400, {"error": "The approval reference must be a short plain reference."})
+            return
         if self.path == "/notes":
-            note, err = self.store.add(data.get("repo"), data.get("text"), data.get("off_limits"), now, f"Left from Atlas's {self.allow[self.client_address[0]]}")
+            note, err = self.store.add(data.get("repo"), data.get("text"), data.get("off_limits"), now, stamp(self.allow[self.client_address[0]], is_ramone, approval), "ramone" if is_ramone else "atlas", approval)
             self._json(200 if note else 400, note or {"error": err})
         elif m:
+            if is_ramone:
+                self._json(403, {"error": "Only Atlas marks a note done."})
+                return
             ok = self.store.done(m.group(1), now)
             self._json(200 if ok else 404, {"ok": ok})
         else:
@@ -237,9 +261,10 @@ def main(argv: list[str] | None = None) -> int:
     if not allow:
         print("refusing to start with no allowed devices: set LOCKKEEPER_NOTES_ALLOW", file=sys.stderr)
         return 2
+    ramone = frozenset(a.strip() for a in os.environ.get("LOCKKEEPER_NOTES_RAMONE", "").split(",") if a.strip() in allow)
     store = Store(os.environ.get("LOCKKEEPER_NOTES_FILE", "lockkeeper-notes.jsonl"))
     host = f"{args.host}:{args.port}"
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(store, allow, lambda: {host}, args.house_url))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(store, allow, lambda: {host}, args.house_url, ramone))
     print(f"lockkeeper notes on http://{host} (notes only, starts nothing)")
     try:
         server.serve_forever()

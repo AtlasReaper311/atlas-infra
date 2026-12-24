@@ -106,7 +106,7 @@ const SLOTS={workshop:[[160,152],[186,152],[173,134],[199,134]],testing:[[196,15
 const REST=[[56,193,1],[90,193,1],[124,193,1],[158,193,1],[200,209,0],[226,205,0],[248,209,0],[214,192,0]];
 const STAGE_ROOM={open:"workshop",failed:"workshop",checking:"testing",yours:"office",shipped:"dock"};
 const STAGE_WORDS={open:"A draft, being worked on in the workshop",failed:"A check failed, so it is back in the workshop",checking:"Open, with its checks running or not all seen yet",yours:"Waiting for your yes in your office",shipped:"Merged in the last day (merged, not necessarily live yet)"};
-let MD=null,crates=[],duty={},fogIds=[],meeting=false,allFog=false,ghFog=false,crewOn=false,crewReason="not_configured",demoMode=false;
+let NOTESKEY="",NOTES=null,MD=null,crates=[],duty={},fogIds=[],meeting=false,allFog=false,ghFog=false,crewOn=false,crewReason="not_configured",demoMode=false;
 const safeUrl=u=>/^https:\/\/github\.com\//.test(u||"")?u:null;
 const isNeed=b=>b.checks==="approval"||(b.stage==="ready"&&!b.routine);
 function plainTitle(b){const t=String(b.title||"");let m=/^(?:chore|build)\(deps[^)]*\):\s*bump\s+(.+?)\s+from\b/i.exec(t)||/^bump\s+(.+?)\s+from\b/i.exec(t);if(m)return "Update "+m[1];return t.replace(/^(feat|fix|docs|chore|ci|test|refactor)(\([^)]*\))?:\s*/i,"");}
@@ -199,13 +199,15 @@ function bench(x,y,w,h=44){return rc(x,y+10,w,h,"#2e2018",3)+rc(x+4,y+10,w-8,h-4
 function lampGlow(x,y,rx,ry,id="glA",op=1){return `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#${id})" opacity="${op}" class="flick"/>`;}
 function windowSky(x,y,w,h,moon=true){let s=rc(x,y,w,h,"#0d1830",3)+(S.stars?`${ci(x+w*.25,y+h*.3,1.2,"#cfe0ff",0)}${ci(x+w*.7,y+h*.2,1,"#cfe0ff",0)}${ci(x+w*.5,y+h*.6,1,"#cfe0ff",0)}`:"");if(moon)s+=ci(x+w*.72,y+h*.3,6,"#fff0c8",0)+ci(x+w*.72+2.5,y+h*.3-1.5,5,"#0d1830",0);
  return s+ln(x+w/2,y,x+w/2,y+h,S.out,S.ow||1.5)+ln(x,y+h/2,x+w,y+h/2,S.out,S.ow||1.5)+rc(x-3,y+h,w+6,5,"#3b2a1c",2);}
+function letterOnDesk(){if(!NOTES||NOTES.available!==true||!(NOTES.notes||[]).length)return"";const n=NOTES.notes.length,fromR=NOTES.notes.some(x=>x.by==="ramone");
+ return `<g class="letter"><title>${n} letter${n>1?"s":""} waiting for the Claudes</title>${ci(150,92,26,"#f5e6b8",0,'opacity=".14"')+rc(134,82,34,22,"#f4ecd8",2)+ln(134,83,151,95,"#bfae8a",1.2)+ln(151,95,168,83,"#bfae8a",1.2)+ln(134,103,146,93,"#bfae8a",1)+ln(168,103,156,93,"#bfae8a",1)+ci(151,95,3,"#c0392b",1)}${fromR?ci(168,82,6,"#f5a623",1)+tx(168,85,"R",8,"#241a08","middle",700):""}${n>1?tx(151,76,n+" letters",9,"#e8e8e0","middle"):""}</g>`;}
 function furniture(id){let s="";
  if(id==="workshop"){
   s+=rc(30,62,92,64,"#2a2f3b",4)+[0,1,2].map(k=>ln(40+k*28,70,40+k*28,118,"#ffffff10",1)).join("")
    +limb("M44,78 L44,104","#c9ced8",4)+ci(44,76,6,"#c9ced8",1)+limb("M74,80 L74,108","#9aa3b5",4)+rc(68,72,12,8,"#e24b4a",2)+pa("M102,76 q10,-6 14,4 l-6,8 q-8,-2 -8,-12z","#cfd6e6",1)+rc(52,104,24,6,"#8a6330",2);
   s+=windowSky(186,60,62,54,false)+`<g class="drift">${ci(206,86,8,"#e8eef9",0)}${ci(216,82,10,"#e8eef9",0)}${ci(227,87,7,"#e8eef9",0)}</g>`;
   s+=bench(38,156,176)+rc(56,128,34,22,"#1b2230",3)+rc(60,131,26,15,"#4ade8055",2,0)+rc(108,128,34,22,"#1b2230",3)+rc(112,131,26,15,"#7fb8ff55",2,0)
-   +rc(46,148,6,8,"#8a8a96",2)+lampGlow(118,150,90,44,"glA",.9);}
+   +rc(46,148,6,8,"#8a8a96",2)+lampGlow(118,150,90,44,"glA",.9)+letterOnDesk();}
  if(id==="testing"){
   s+=rc(28,62,38,50,"#e6dcc0",3)+[0,1,2,3].map(k=>rc(34,70+k*10,6,5,k<3?"#4ade80":"#e24b4a",1,0)+ln(44,73+k*10,60,73+k*10,"#4a4030",2)).join("")+rc(40,58,14,8,"#8a8f9c",3);
   s+=ci(112,90,24,"#1b2230")+ci(112,90,19,"#e8e8e0",0)+ln(112,90,126,80,"#e24b4a",2.4)+[0,1,2,3,4,5].map(k=>ln(112+Math.cos(k*1.05+2.6)*15,90+Math.sin(k*1.05+2.6)*15,112+Math.cos(k*1.05+2.6)*18,90+Math.sin(k*1.05+2.6)*18,"#333",1.5)).join("");
@@ -490,6 +492,7 @@ function startReplay(){if(replayT){stopReplay();return;}const blind=allFog||ghFo
  const per=Math.max(1800,Math.min(3200,30000/items.length));let i=0;
  const step=()=>{if(i>=items.length){show("","That was the night"+(blind?", as far as I could see it.":"."),100);replayT=setTimeout(stopReplay,3000);return;}
   const it=items[i];show(new Date(it.t).toLocaleTimeString("en-GB",{timeZone:"Europe/London",hour:"2-digit",minute:"2-digit"}),it.text,Math.round(i/items.length*100));i++;replayT=setTimeout(step,per);};step();}
+function lettersText(){if(!NOTES||NOTES.available!==true)return"I cannot see the notes list, so I cannot say whether any letters are waiting. That is not the same as none.";const l=NOTES.notes||[];if(!l.length)return"None. Notes you leave for the Claudes wait here until you mark them done.";return l.slice(-10).reverse().map(n=>`${n.written_by||"Unknown sender"}\n${n.repo}: ${String(n.text||"").slice(0,200)}${n.off_limits?"\nOff limits: "+String(n.off_limits).slice(0,100):""}`).join("\n\n")+(l.length>10?`\nand ${l.length-10} more`:"")+"\n\nA letter is only a note. Nothing starts until you say so.";}
 function openSheet(t,j,rows){$("#st").textContent=t;$("#sj").textContent=j;$("#sb").replaceChildren(...rows);$("#sheet").classList.add("open");}
 $("#sx").onclick=()=>$("#sheet").classList.remove("open");
 function crewShort(){return crewReason==="pc_unreachable"?"Can't see, PC is off":crewReason==="stale"?"Can't see, PC may be off":"Can't see yet";}
@@ -517,7 +520,7 @@ function pickRoom(id){const plan=workerPlan(),counts={};crates.forEach(c=>{const
  const here=CREW.filter(c=>plan[c.id].room===id),cs=crates.filter(c=>STAGE_ROOM[c.stage]===id);
  const jobs={workshop:"Where changes are made. A failed check sends a change back here.",testing:"Where Sparks runs the automatic checks.",break:"Where the crew rests when nothing is running.",ramone:"Ramone, your assistant, sits here. The House alarm lamp beside him shows the estate alerts. House alarm now: "+(alarm==="fog"?"I cannot see the estate status, which is not the same as quiet.":alarm+"."),night:"Tick runs the scheduled jobs on your PC from here.",report:"Quill writes the canal report here.",dock:"Merged changes leave by boat. Merged means in main, not always live."};
  const chRows=blind&&["workshop","testing","dock"].includes(id)?"I cannot see GitHub right now, so I cannot list them.":cs.length?cs.slice(0,30).map(c=>`${c.t} (${c.repo} #${c.n})${c.stage==="failed"?" - failed check":""}`).join("\n")+(cs.length>30?`\nand ${cs.length-30} more`:""):"None.";
- openSheet(r.name.charAt(0)+r.name.slice(1).toLowerCase(),jobs[id],[rowEl("Who is here",here.length?here.map(c=>`${c.name}: ${plan[c.id].fog?crewShort():plan[c.id].line}`).join("\n"):"Nobody right now."),...(["workshop","testing","dock","office"].includes(id)?[rowEl(id==="dock"?"Merged today":"Changes here",chRows)]:[])]);}
+ openSheet(r.name.charAt(0)+r.name.slice(1).toLowerCase(),jobs[id],[rowEl("Who is here",here.length?here.map(c=>`${c.name}: ${plan[c.id].fog?crewShort():plan[c.id].line}`).join("\n"):"Nobody right now."),...(["workshop","testing","dock","office"].includes(id)?[rowEl(id==="dock"?"Merged today":"Changes here",chRows)]:[]),...(id==="workshop"?[rowEl("Letters on the desk",lettersText())]:[])]);}
 const DUST_DAYS=7;
 function dustyList(){const now=Date.now();return crates.filter(c=>c.stage==="open"&&c.at&&(now-Date.parse(c.at))>DUST_DAYS*864e5).sort((a,b)=>String(a.at).localeCompare(String(b.at)));}
 function sheetDusty(){const blind=allFog||ghFog;
@@ -551,7 +554,7 @@ function mkPill(t,fn,id){const b=document.createElement("button");b.className="p
 const CREWDEMO={available:true,written_at:new Date().toISOString(),sessions:[{state:"busy",repo:"atlas-infra"},{state:"idle",repo:"ramone-voice"}],jobs:{known:true,total:28,running:["the 12:00 digest"],failed:["a private job"]},reporter:{state:"not_scheduled"},ramone:{running:true,state:"idle",gaming:false}};
 function demoWith(k){const m=demoModel(k);if((location.hash||"").includes("crew"))m.crew=CREWDEMO;return m;}
 function startDemo(kind){demoMode=true;$("#tag").style.display="block";const d=$("#demo");d.replaceChildren(...[["normal","normal"],["quiet","quiet"],["busy","busy day"],["empty","empty"],["fog","fog"],["storm","storm"]].map(([k,n])=>{const b=mkPill(n,()=>{d.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));allFog=false;setModel(demoWith(k),false);});if(k===kind)b.classList.add("on");return b;}));allFog=false;setModel(demoWith(kind),true);}
-async function live(){try{const r=await fetch("api/canal");if(!r.ok)throw 0;allFog=false;setModel(await r.json(),!MD);}catch(e){if(!MD){allFog=true;setModel(FOGMODEL(),true);}else{$("#sub").textContent+=" (I could not refresh just now, so this may be a minute old.)";}}}
+async function live(){try{const r=await fetch("api/canal");if(!r.ok)throw 0;allFog=false;try{const nr=await fetch("api/notes");NOTES=nr.ok?await nr.json():null;}catch(e2){NOTES=null;}const nk=!NOTES||NOTES.available!==true?"x":(NOTES.notes||[]).length+":"+(NOTES.notes||[]).some(x=>x.by==="ramone");if(nk!==NOTESKEY){NOTESKEY=nk;build();}setModel(await r.json(),!MD);}catch(e){if(!MD){allFog=true;setModel(FOGMODEL(),true);}else{$("#sub").textContent+=" (I could not refresh just now, so this may be a minute old.)";}}}
 function init(){const p=$("#pills");
  p.append(mkPill("Who's who",whosWho),mkPill("Morning meeting",()=>{meeting=!meeting;$(".pill.mm").classList.toggle("on",meeting);apply(false);}),mkPill("What happened",sheetEvents),mkPill("Failed jobs",sheetDrawer),mkPill("Dusty shelf",sheetDusty),mkPill("Replay last night",startReplay),mkPill("More detail",sheetMore),mkPill("Sound: off",sndToggle,"snd"));
  p.children[1].classList.add("mm");const a=document.createElement("a");a.className="pill";a.href="canal";a.textContent="Old canal view";a.style.textDecoration="none";p.append(a);
