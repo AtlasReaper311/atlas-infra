@@ -69,7 +69,7 @@ class CrewFeedTests(unittest.TestCase):
             {"name": "old thing", "enabled": False, "state": "running"},
         ]})
         got = crew_feed.read_jobs(self.dir / "jobs.json")
-        self.assertEqual(got, {"known": True, "total": 4, "running": ["the digest"], "failed": ["a private job"]})
+        self.assertEqual(got, {"known": True, "total": 4, "running": ["the digest"], "failed": ["a private job"], "failed_info": [{"name": "a private job", "failed_at": None, "next_at": None}]})
         self.assertNotIn("client-acme-sync", json.dumps(got))
 
     def test_jobs_file_can_be_a_plain_list_and_unreadable_means_not_known(self) -> None:
@@ -113,6 +113,24 @@ class CrewFeedTests(unittest.TestCase):
         source = Path(crew_feed.__file__).read_text(encoding="utf-8")
         for word in ("import socket", "urllib", "http.client", "requests", "subprocess"):
             self.assertNotIn(word, source)
+
+    def test_failed_job_carries_failed_time_and_next_run_and_survives_the_page_validator(self) -> None:
+        jobs = self.dir / "jobs2.json"
+        jobs.write_text(json.dumps({"jobs": [{"name": "Nightly self-check", "last_status": "error", "last_run_at": "2026-12-24T03:46:10Z", "next_run_at": 1798159500}]}), encoding="utf-8")
+        got = crew_feed.read_jobs(jobs)
+        info = got["failed_info"][0]
+        self.assertTrue(info["failed_at"].startswith("2026-12-24T03:46"))
+        self.assertTrue(info["next_at"].startswith("2026-12-25"))
+        state = crew_feed.build_state(self.sessions, jobs, now=datetime.datetime(2026, 12, 24, 10, 0, tzinfo=datetime.timezone.utc))
+        shown = spine.crew_from_payload(state, datetime.datetime(2026, 12, 24, 10, 0, 30, tzinfo=datetime.timezone.utc))
+        self.assertEqual(shown["jobs"]["failed_info"][0]["failed_at"], info["failed_at"])
+
+    def test_odd_times_become_none(self) -> None:
+        jobs = self.dir / "jobs3.json"
+        jobs.write_text(json.dumps([{"name": "Nightly self-check", "last_status": "error", "last_run_at": "yesterday", "next_run_at": True}]), encoding="utf-8")
+        info = crew_feed.read_jobs(jobs)["failed_info"][0]
+        self.assertIsNone(info["failed_at"])
+        self.assertIsNone(info["next_at"])
 
 
 if __name__ == "__main__":

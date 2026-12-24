@@ -6,6 +6,7 @@ import unittest
 from lockkeeper import crew_voice as cv
 
 NOON = datetime.datetime(2026, 12, 24, 12, 0, tzinfo=datetime.timezone.utc)
+OLD = {"day": "2026-12-24", "posts": 0, "seen": [], "daily_day": "2026-12-24"}
 NIGHT = datetime.datetime(2026, 12, 24, 2, 0, tzinfo=datetime.timezone.utc)
 
 
@@ -20,25 +21,25 @@ def boat(n, checks="red", stage="open", routine=False):
 
 class VoiceTests(unittest.TestCase):
     def test_quiet_good_news_no_post(self):
-        m, _ = cv.decide(canal([boat(1, "green", "shipped")]), NOON, {})
+        m, _ = cv.decide(canal([boat(1, "green", "shipped")]), NOON, OLD)
         self.assertIsNone(m)
 
     def test_failed_checks_post_without_title_or_mentions(self):
-        m, _ = cv.decide(canal([boat(7)]), NOON, {})
+        m, _ = cv.decide(canal([boat(7)]), NOON, OLD)
         self.assertEqual(m["username"], "Sparks")
         self.assertNotIn("everyone", m["content"])
         self.assertEqual(m["allowed_mentions"], {"parse": []})
 
     def test_once_per_event_and_returns_after_clearing(self):
         c = canal([boat(7)])
-        m, st = cv.decide(c, NOON, {})
+        m, st = cv.decide(c, NOON, OLD)
         self.assertIsNotNone(m)
         self.assertIsNone(cv.decide(c, NOON, st)[0])
         _, st = cv.decide(canal(), NOON, st)
         self.assertIsNotNone(cv.decide(c, NOON, st)[0])
 
     def test_grouped_into_one_post(self):
-        m, st = cv.decide(canal([boat(1), boat(2, "approval")]), NOON, {})
+        m, st = cv.decide(canal([boat(1), boat(2, "approval")]), NOON, OLD)
         self.assertEqual(st["posts"], 1)
         self.assertEqual(m["username"], "Quill")
         self.assertIn("#1", m["content"])
@@ -46,7 +47,7 @@ class VoiceTests(unittest.TestCase):
 
     def test_quiet_hours_and_gaming_hold_back_then_send_later(self):
         c = canal([boat(7)])
-        m, st = cv.decide(c, NIGHT, {})
+        m, st = cv.decide(c, NIGHT, OLD)
         self.assertIsNone(m)
         self.assertIsNone(cv.decide(c, NOON, st, gaming=True)[0])
         self.assertIsNotNone(cv.decide(c, NOON, st)[0])
@@ -57,21 +58,22 @@ class VoiceTests(unittest.TestCase):
 
     def test_fog_is_not_an_event_and_does_not_reset_memory(self):
         c = canal([boat(7)])
-        _, st = cv.decide(c, NOON, {})
+        _, st = cv.decide(c, NOON, OLD)
         _, st2 = cv.decide(canal(pr="fog: x", drawer={"state": "fog"}), NOON, st)
         self.assertEqual(st2["seen"], st["seen"])
 
     def test_private_job_name_passes_through_and_unknown_jobs_ignored(self):
         crew = {"available": True, "jobs": {"known": True, "failed": ["a private job"]}}
-        self.assertIn("a private job failed", cv.decide(canal(crew=crew), NOON, {})[0]["content"])
+        self.assertIn("a private job failed", cv.decide(canal(crew=crew), NOON, OLD)[0]["content"])
         crew["jobs"]["known"] = False
-        self.assertIsNone(cv.decide(canal(crew=crew), NOON, {})[0])
+        self.assertIsNone(cv.decide(canal(crew=crew), NOON, OLD)[0])
 
     def test_run_is_off_by_default_and_never_prints_the_address(self):
         hook = "https://example.invalid/hook/SECRETVALUE"
         sent = []
         with tempfile.TemporaryDirectory() as d:
             env = {"LOCKKEEPER_VOICE_STATE": os.path.join(d, "s.json"), "LOCKKEEPER_DISCORD_HOOK": hook}
+            cv.save_state(env["LOCKKEEPER_VOICE_STATE"], OLD)
             out = cv.run(canal([boat(7)]), env, NOON, True, lambda h, b: sent.append(h))
             self.assertTrue(out.startswith("would post"))
             self.assertEqual(sent, [])
@@ -86,9 +88,67 @@ class VoiceTests(unittest.TestCase):
         def boom(h, b): raise urllib.error.URLError("SECRETVALUE")
         with tempfile.TemporaryDirectory() as d:
             env = {"LOCKKEEPER_VOICE_STATE": os.path.join(d, "s.json"), "LOCKKEEPER_DISCORD_HOOK": "https://x.invalid/SECRETVALUE", "LOCKKEEPER_VOICE_ON": "1"}
+            cv.save_state(env["LOCKKEEPER_VOICE_STATE"], OLD)
+            os.remove(env["LOCKKEEPER_VOICE_STATE"])
             out = cv.run(canal([boat(7)]), env, NOON, True, boom)
             self.assertNotIn("SECRETVALUE", out)
             self.assertFalse(os.path.exists(env["LOCKKEEPER_VOICE_STATE"]))
+
+    def test_first_run_baselines_but_posts_what_waits_for_atlas(self):
+        c = canal([boat(7), boat(8, "approval"), boat(9)])
+        m, st = cv.decide(c, NOON, {})
+        self.assertIn("#8", m["content"])
+        self.assertNotIn("#7", m["content"])
+        self.assertNotIn("#9", m["content"])
+        self.assertIsNone(cv.decide(c, NOON, st)[0])
+
+    def test_gaming_from_marker_files_and_nothing_means_not_gaming(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = os.path.join(d, "a.json"), os.path.join(d, "b.lock")
+            both = a + ";" + b
+            self.assertFalse(cv.gaming_now(both))
+            self.assertFalse(cv.gaming_now(None))
+            self.assertFalse(cv.gaming_now(""))
+            with open(b, "w", encoding="utf-8") as fh:
+                fh.write("x")
+            self.assertTrue(cv.gaming_now(both))
+
+    def test_held_while_gaming_then_one_grouped_catch_up(self):
+        c = canal([boat(1), boat(2)])
+        m, st = cv.decide(c, NOON, OLD, gaming=True)
+        self.assertIsNone(m)
+        m, st = cv.decide(c, NOON, st)
+        self.assertEqual(st["posts"], 1)
+        self.assertIn("#1", m["content"])
+        self.assertIn("#2", m["content"])
+
+    def test_daily_line_once_a_day_even_when_quiet_and_after_nine_only(self):
+        sent = []
+        with tempfile.TemporaryDirectory() as d:
+            env = {"LOCKKEEPER_VOICE_STATE": os.path.join(d, "s.json"), "LOCKKEEPER_DISCORD_HOOK": "https://x.invalid/h", "LOCKKEEPER_VOICE_ON": "1"}
+            early = datetime.datetime(2026, 12, 24, 8, 30, tzinfo=datetime.timezone.utc)
+            self.assertEqual(cv.run(canal(), env, early, True, lambda h, b: sent.append(b)), "nothing to post")
+            nine = datetime.datetime(2026, 12, 24, 9, 5, tzinfo=datetime.timezone.utc)
+            self.assertEqual(cv.run(canal(), env, nine, True, lambda h, b: sent.append(b)), "posted as Quill (daily line)")
+            self.assertIn("Quiet house", sent[0]["content"])
+            self.assertEqual(cv.run(canal(), env, nine, True, lambda h, b: sent.append(b)), "nothing to post")
+            self.assertEqual(len(sent), 1)
+
+    def test_daily_line_does_not_claim_calm_when_blind(self):
+        self.assertIn("cannot see", cv.daily_line(canal(pr="fog: x")))
+
+    def test_test_post_touches_no_state_and_is_labelled(self):
+        sent = []
+        with tempfile.TemporaryDirectory() as d:
+            env = {"LOCKKEEPER_VOICE_STATE": os.path.join(d, "s.json"), "LOCKKEEPER_DISCORD_HOOK": "https://x.invalid/h"}
+            self.assertEqual(cv.run({}, env, NIGHT, True, lambda h, b: sent.append(b), test=True), "posted test")
+            self.assertEqual(sent[0]["content"], "Test from the lock house, nothing is wrong.")
+            self.assertFalse(os.path.exists(env["LOCKKEEPER_VOICE_STATE"]))
+
+    def test_failed_job_says_when_and_next_run(self):
+        crew = {"available": True, "jobs": {"known": True, "failed": ["Nightly check"], "failed_info": [{"name": "Nightly check", "failed_at": "2026-12-24T03:46:00+00:00", "next_at": "2026-12-25T03:45:00+00:00"}]}}
+        text = cv.decide(canal(crew=crew), NOON, OLD)[0]["content"]
+        self.assertIn("Nightly check failed at 03:46, runs again at 03:45", text)
 
 
 if __name__ == "__main__":
