@@ -135,6 +135,7 @@ function layout(){const L=[],hb=$(".hud").getBoundingClientRect().bottom;
  if(!vert){const top=Math.min(H-255,Math.max(H*.52,hb+215)),cw=W/4;for(let i=0;i<4;i++)L.push({x:i*cw,w:cw,y:top-10,water:top+i*Math.min(22,H*.025)});}
  else{const top=hb+4,bh=Math.max(72,(H-top-(mode==="demo"?98:62))/4);for(let i=0;i<4;i++)L.push({x:0,w:W,y:top+i*bh,h:bh,water:top+i*bh+bh*.52});}return L;}
 function boat(x,y,w,h,col,fill,label,alpha,glow,lamp,t,above){cx.save();cx.globalAlpha=alpha;
+ if(!reduce){cx.translate(x+w/2,y+h);cx.rotate(Math.sin(t/1100+x*.05)*.014);cx.translate(-(x+w/2),-(y+h));}
  if(glow){const pul=reduce?.6:.5+.5*Math.sin(t/450);const g=cx.createRadialGradient(x+w/2,y,0,x+w/2,y,w*1.1);g.addColorStop(0,glow+Math.round((.3+.2*pul)*255).toString(16).padStart(2,"0"));g.addColorStop(1,glow+"00");cx.fillStyle=g;cx.fillRect(x-w,y-w*1.1,w*3,w*2.2);}
  cx.fillStyle=fill;cx.strokeStyle=col;cx.lineWidth=1.6;cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+w,y);cx.lineTo(x+w*.9,y+h);cx.lineTo(x+w*.12,y+h);cx.closePath();cx.fill();cx.stroke();
  cx.fillStyle="#1a1f2b";cx.fillRect(x+w*.34,y-h*.8,w*.3,h*.8);cx.fillStyle=col;cx.fillRect(x+w*.4,y-h*.55,w*.18,h*.3);
