@@ -236,6 +236,15 @@ class PrecheckTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("did not start", reason)
 
+    def test_trial_environment_drops_secrets(self) -> None:
+        import os
+        os.environ.update({"LOCKKEEPER_GITHUB_TOKEN": "x", "LOCKKEEPER_DISCORD_HOOK": "y", "SOME_API_KEY": "z", "PLAIN_SETTING": "ok"})
+        self.addCleanup(lambda: [os.environ.pop(k, None) for k in ("LOCKKEEPER_GITHUB_TOKEN", "LOCKKEEPER_DISCORD_HOOK", "SOME_API_KEY", "PLAIN_SETTING")])
+        env = updater.clean_env({"A": "b"})
+        self.assertEqual((env.get("PLAIN_SETTING"), env.get("A")), ("ok", "b"))
+        for name in ("LOCKKEEPER_GITHUB_TOKEN", "LOCKKEEPER_DISCORD_HOOK", "SOME_API_KEY"):
+            self.assertNotIn(name, env)
+
     def test_worktree_and_temp_files_are_cleaned_up(self) -> None:
         updater.precheck(self.repo, sh(self.repo, "rev-parse", "HEAD"))
         self.assertEqual(sh(self.repo, "worktree", "list").count("\n"), 0)

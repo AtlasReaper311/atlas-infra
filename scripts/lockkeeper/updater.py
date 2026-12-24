@@ -61,6 +61,17 @@ def rev(repo: Path, ref: str) -> str | None:
     return text if out.returncode == 0 and SHA.fullmatch(text) else None
 
 
+SECRET_WORDS = ("TOKEN", "HOOK", "SECRET", "KEY", "PASSWORD", "WEBHOOK", "CREDENTIAL")
+
+
+def clean_env(extra: dict[str, str] | None = None) -> dict[str, str]:
+    """The environment for code that has not been switched to yet. Anything that looks like a secret is dropped,
+    so a trial copy and its tests can never see the GitHub token or the Discord webhook."""
+    env = {k: v for k, v in os.environ.items() if not any(w in k.upper() for w in SECRET_WORDS)}
+    env.update(extra or {})
+    return env
+
+
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -75,13 +86,13 @@ def precheck(repo: Path, commit: str, python: str = sys.executable, probe: Probe
         if git(repo, "worktree", "add", "--detach", str(tree), commit).returncode != 0:
             return False, "could not check out the new version to test it"
         sources = [str(p) for p in sorted((tree / "scripts" / "lockkeeper").glob("*.py"))]
-        if not sources or subprocess.run([python, "-m", "py_compile", *sources], capture_output=True, timeout=60, check=False).returncode != 0:  # noqa: S603
+        if not sources or subprocess.run([python, "-m", "py_compile", *sources], env=clean_env(), capture_output=True, timeout=60, check=False).returncode != 0:  # noqa: S603
             return False, "the new version does not compile"
-        tests = subprocess.run([python, "-m", "unittest", "discover", "-s", "scripts/tests", "-p", "test_lockkeeper*.py"], cwd=tree, capture_output=True, timeout=test_timeout, check=False)  # noqa: S603
+        tests = subprocess.run([python, "-m", "unittest", "discover", "-s", "scripts/tests", "-p", "test_lockkeeper*.py"], cwd=tree, env=clean_env(), capture_output=True, timeout=test_timeout, check=False)  # noqa: S603
         if tests.returncode != 0:
             return False, "the new version fails its own tests"
         port = free_port()
-        env = {**os.environ, "LOCKKEEPER_STATE_DIR": str(work / "state"), "LOCKKEEPER_CREW_FILE": "", "LOCKKEEPER_CREW_URL": "", "LOCKKEEPER_PEER_URL": ""}
+        env = clean_env({"LOCKKEEPER_STATE_DIR": str(work / "state"), "LOCKKEEPER_CREW_FILE": "", "LOCKKEEPER_CREW_URL": "", "LOCKKEEPER_PEER_URL": ""})
         server = subprocess.Popen([python, str(tree / "scripts" / "lockkeeper" / "server.py"), "--host", "127.0.0.1", "--port", str(port), "--selftest-interval", "86400"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
         try:
             up = wait_for_health(probe, "127.0.0.1", port, 20, sleep, 1.0)
