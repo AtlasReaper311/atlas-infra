@@ -309,6 +309,23 @@ class CrateNoteTests(unittest.TestCase):
         self.assertIn("author", real[0])
         self.assertEqual(set(f), {"files", "additions", "deletions", "base", "from_fork"})
 
+    def test_replay_daylight_and_lights_are_view_only_and_labelled(self):
+        html = (__import__("pathlib").Path(spine.__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+        for needle in ("Replay last night", "could not be read, or nothing happened", "phaseNow", "xmasOn", "Europe/London", "prefers-reduced-motion"):
+            self.assertIn(needle, html)
+        self.assertNotIn("fetch(\"/api/replay", html)
+
+    def test_practice_button_sends_nothing(self):
+        html = (__import__("pathlib").Path(spine.__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("PRACTICE ONLY", html)
+        self.assertIn("Try the tests again (practice)", html)
+        self.assertIn("Nothing was sent", html)
+        i = html.index("function practiceBlock")
+        j = html.index("function pickCrate")
+        self.assertNotIn("fetch(", html[i:j])
+        self.assertNotIn("XMLHttpRequest", html)
+        self.assertNotIn("method:", html)
+
     def test_dusty_shelf_only_suggests(self):
         html = (__import__("pathlib").Path(spine.__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn("Dusty shelf", html)
