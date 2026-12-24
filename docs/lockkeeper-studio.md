@@ -73,3 +73,9 @@ Fine-grained tokens do not offer a "Checks" permission on the token page, so the
 Where the page cannot see check runs (private repositories), it uses Actions workflow runs for the head commit plus the combined commit status, and says on the boat that checks from outside apps (for example CodeQL default setup) are not seen. Nothing seen at all is shown as unknown, never green. Public repositories still use check runs directly.
 
 The search call needs no extra permission beyond access to the repositories. When the token expires or is revoked the page shows fog with the reason ("The GitHub token was rejected. It has probably expired or been revoked.") instead of guessing.
+
+## Canal Reporter (read-only, not scheduled)
+
+`scripts/lockkeeper/reporter.py` writes a short report from the Lockkeeper canal JSON. It counts the facts itself and can ask a local model (default: whatever Ramone's llama-server serves, set with `REPORTER_MODEL_URL` and `REPORTER_MODEL`) to word them. If the model is off, or its wording drops a count, it posts the plain version and says so. Unreadable sources are named, never counted as zero.
+
+It prints by default. `--post` sends to the Discord webhook in `REPORTER_WEBHOOK_URL`, which the operator enters through a hidden prompt on Core. Nothing here is scheduled, and it changes nothing in the estate. Run: `python3 scripts/lockkeeper/reporter.py`. Tests: `cd scripts/tests && python3 -m unittest test_lockkeeper_reporter`.
