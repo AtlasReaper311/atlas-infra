@@ -47,6 +47,9 @@ test("phone: no sideways scroll, subtitle visible, every pill inside the screen"
   assert.notEqual(await page.evaluate(() => getComputedStyle(document.querySelector("#sub")).display), "none");
   const cut = await page.evaluate(() => [...document.querySelectorAll("#pills .pill")].filter((b) => b.offsetParent !== null).filter((b) => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + 1; }).map((b) => b.textContent));
   assert.deepEqual(cut, []);
+  const at = await page.evaluate(() => ["#stage", "#next", "#pills"].map((q) => document.querySelector(q).getBoundingClientRect().top));
+  assert.ok(at[0] < 220, `the house starts at ${at[0]} px`);
+  assert.ok(at[1] > at[0] && at[2] > at[1], "the card and the buttons follow the house");
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -232,6 +235,82 @@ test("moon: known dates give the right phase, and a phone always has it on scree
   }
   assert.deepEqual(errors, []);
   await ctx.close();
+});
+
+test("home: known things are drawn, unknown and stale things are neither drawn nor said", async () => {
+  const home = (over) => ({ schema: 1, read_at: "21:05", age_min: 1, stale: false, at_home: null, gaming: null, lights: {}, music: null, ramone_mood: null, occasion: null, ...over });
+  for (const [body, want] of [
+    [home({ at_home: false, lights: { main: { on: false }, floor: { on: true, level: 40 } }, music: { playing: true, title: "A <b>song</b>", artist: "Someone" } }), { dark: 2, out: true, song: true, cake: false }],
+    [home({ music: { playing: true, title: null, artist: null } }), { dark: 0, out: false, song: false, cake: false }],
+    [home({ at_home: false, lights: { main: { on: false } }, stale: true, occasion: "birthday" }), { dark: 0, out: false, song: false, cake: true }],
+    [null, { dark: 0, out: false, song: false, cake: false }],
+  ]) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.route("**/api/**", (r) => {
+      const url = r.request().url();
+      const j = url.includes("/api/home") ? body : url.includes("/api/canal") ? model() : null;
+      return r.fulfill(j ? { status: 200, contentType: "application/json", body: JSON.stringify(j) } : { status: 404, body: "{}" });
+    });
+    await page.goto(BASE + "/", { waitUntil: "networkidle" });
+    await page.waitForTimeout(600);
+    const got = await page.evaluate(() => {
+      const line = document.querySelector("#wx").textContent;
+      return { dark: document.querySelectorAll('#home > rect[fill="#070713"]').length, out: /Atlas is out/.test(line), song: /Playing: A <b>song<\/b> by Someone/.test(line) && /A &lt;b&gt;/.test(document.querySelector("#homefront").innerHTML), cake: /baked a cake/.test(line), cats: document.querySelectorAll(".cat").length };
+    });
+    assert.deepEqual(got, { ...want, cats: 1 });
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
+test("Ramone: what he is doing decides his pose and lamp, unknown is his calm self, the alarm comes first", async () => {
+  const { page, ctx, errors } = await open({ width: 1280, height: 720 });
+  const seen = await page.evaluate(() => {
+    const out = {};
+    setModel({ ...demoModel("quiet"), crew: { available: true, sessions: [], jobs: { known: true, running: [], failed: [] }, ramone: { running: true, state: "idle", gaming: false } } }, true);
+    for (const [name, home] of Object.entries({
+      unknown: {}, resting: { ramone_activity: "resting" }, thinking: { ramone_activity: "thinking" }, speaking: { ramone_activity: "speaking" },
+      tool: { ramone_activity: "using_tool" }, nonsense: { ramone_activity: "dancing", ramone_mood: "furious" }, old: { ramone_activity: "speaking", stale: true },
+    })) {
+      HOME = { stale: false, ...home };
+      apply(true);
+      out[name] = [ramoneAtHome("post").pose, !!document.querySelector("#home .think"), /Ramone is/.test(document.querySelector("#wx").textContent)];
+    }
+    HOME = { stale: false, ramone_activity: "speaking" };
+    alarm = "Something is wrong";
+    apply(true);
+    out.alarm = [ramoneAtHome("post").pose, !!document.querySelector("#home .think"), /Ramone is/.test(document.querySelector("#wx").textContent)];
+    return out;
+  });
+  assert.deepEqual(seen, {
+    unknown: ["rest", false, false], resting: ["rest", false, true], thinking: ["sit", true, true], speaking: ["sit", true, true],
+    tool: ["work", false, true], nonsense: ["rest", false, false], old: ["rest", false, false], alarm: ["break", false, false],
+  });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("lookAt: moves to every room on a wide screen and a phone, and refuses a room that is not there", async () => {
+  for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
+    const { page, ctx, errors } = await open(size);
+    const ids = await page.evaluate(() => ROOMS.map((r) => r.id));
+    assert.deepEqual([...ids].sort(), ["break", "dock", "lookout", "night", "office", "parcels", "ramone", "report", "testing", "workshop"]);
+    assert.equal(await page.evaluate(() => lookAt("cellar")), false);
+    for (const id of ["ramone", "workshop"]) {
+      assert.equal(await page.evaluate((x) => lookAt(x), id), true);
+      await page.waitForTimeout(3000);
+      const inView = await page.evaluate((x) => {
+        const r = document.querySelector(`[data-room="${x}"]`).getBoundingClientRect(), s = document.querySelector("#stage").getBoundingClientRect(), c = r.left + r.width / 2;
+        return c > s.left && c < s.right;
+      }, id);
+      assert.ok(inView, id + " at " + size.width);
+    }
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
 });
 
 async function morning(time, canalPatch) {

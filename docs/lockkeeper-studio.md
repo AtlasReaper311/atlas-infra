@@ -250,6 +250,7 @@ The lock house page is no longer one file. `scripts/lockkeeper/static/index.html
 | `js/house.js` | The house, sky, moon, boats and signs, as still pictures. Defines `House` |
 | `js/weather.js` | The moving outdoors, on one canvas |
 | `js/art.js` | Puts the crew on the page: still pictures, live motion, stairs, carrying, the lift |
+| `js/home.js` | Lights, music, special days and the cat, from `/api/home` |
 | `js/scene.js` | The layers, who is where, signs, phone swipe, keyboard labels |
 | `js/words.js` | Headline, facts, and the "what the house can see" list |
 | `js/sheets.js` | Side sheets, replay, dusty shelf, focus handling |
@@ -266,6 +267,23 @@ Behaviour fixes in the same change: a failed refresh now shows one replaceable l
 - Dawn and dusk are the 40 minutes each side of the reading's sunrise and sunset. Without them, fixed London hours are used (dawn 06 to 08, day 08 to 16, dusk 16 to 18, otherwise night).
 - Everything outside that moves is one canvas, clipped to the outdoors, so no weather falls in a room or in Ramone's corner. It runs at about 11 frames a second when calm and 24 in rain, snow or wind, stops while the tab is hidden, and is one still frame with reduced motion. Lightning is a slow glow at most every 16 seconds, never a strobe.
 - The still house is redrawn only when something it shows has changed.
+
+### Home: lights, music, Atlas, special days and the cat
+
+`js/home.js` draws what `GET /api/home` says. Unknown, null or stale always means the plain house: no lamp is shown as off, nobody is shown as in or out, and no music plays.
+
+- Lamps: the main light is the office, the floor light is the kitchen, the TV light is the lookout.
+- Music: the office speaker plays, with the title when there is one, and Claude at the workbench nods along.
+- Atlas: at the desk, gaming with headphones on, or out with the porch light on. About one evening in three, when home and not gaming, they sit with Ramone, unless his alarm is lit. That last part is decoration, decided by the date.
+- Ramone's lamp changes colour with `ramone_mood` and never goes out.
+- `ramone_activity` (resting, listening, thinking, speaking, using_tool) sets how bright his lamp is and how he sits. Unknown is his calm self, and a lit House alarm comes before all of it. `/api/home` is read every 10 seconds while the page is in view, because this changes quickly.
+- The black cat is decoration. It sleeps somewhere different each day.
+
+The drawing of Atlas is not in this repository. Set `LOCKKEEPER_PRIVATE_ART` to the full path of `atlas.js` on the machine that serves the page, and the server adds it. Without it the page says the same things in words and draws nobody.
+
+### Moving the view from another script
+
+`lookAt(id)` in `js/scene.js` moves to a room and `lookAt(null)` shows the whole house. The ids are `workshop`, `testing`, `parcels`, `break` (the kitchen), `office`, `report` (the library), `lookout`, `night` (the clock room), `dock` (the boat) and `ramone`. It swipes on a phone and moves a slow camera on a wide screen. An unknown id returns false.
 
 ### How the crew is drawn
 

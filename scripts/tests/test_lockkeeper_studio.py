@@ -598,6 +598,20 @@ class NotesLetterTests(unittest.TestCase):
         art = (static / "js" / "art.js").read_text(encoding="utf-8")
         self.assertIn('alarm==="fog"?"unknown":alarm==="all quiet"?"ok":"alert"', art)
 
+    def test_private_drawing_is_served_only_from_this_machines_setting(self) -> None:
+        import tempfile
+
+        self.assertFalse((Path(server.__file__).parent / "static" / "js" / "atlas.js").exists())
+        self.assertIsNone(server.private_art({}))
+        with tempfile.TemporaryDirectory() as tmp:
+            art, other = Path(tmp) / "atlas.js", Path(tmp) / "settings.env"
+            other.write_text("x", encoding="utf-8")
+            self.assertIsNone(server.private_art({"LOCKKEEPER_PRIVATE_ART": str(art)}))  # not there yet
+            art.write_text("/* drawing */", encoding="utf-8")
+            self.assertEqual(server.private_art({"LOCKKEEPER_PRIVATE_ART": str(art)}), art)
+            self.assertIsNone(server.private_art({"LOCKKEEPER_PRIVATE_ART": str(other)}))  # only a script, never another file
+        self.assertIn("<!--PRIVATE-ART-->", (Path(server.__file__).parent / "static" / "index.html").read_text(encoding="utf-8"))
+
     def test_weather_claims_nothing_without_a_fresh_reading_and_never_a_place(self) -> None:
         js = Path(server.__file__).parent / "static" / "js"
         sky = (js / "sky.js").read_text(encoding="utf-8")
