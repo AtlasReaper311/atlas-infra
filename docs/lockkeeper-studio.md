@@ -82,23 +82,26 @@ It prints by default. `--post` sends to the Discord webhook in `REPORTER_WEBHOOK
 
 ## The lock house (default page)
 
-`/` is now the lock house: one cut-away building on the canal, drawn in SVG. Rooms are jobs and crates are changes on GitHub.
+`/` is now the lock house: one cut-away house by the water, drawn in SVG. Rooms are jobs and crates are changes on GitHub. On a wide screen the whole house shows at once. On a phone you swipe between five parts of it, or use the buttons above it.
 
 | Room | What it shows | Where it comes from |
 | --- | --- | --- |
 | Workshop | Drafts, and changes with a failed check | GitHub pull requests and checks |
 | Testing bench | Open changes whose checks are running, passed or not yet seen | GitHub checks |
+| Kitchen | Crew who are resting, and the morning meeting | the PC reader (below) |
 | Atlas's office | Changes that need a yes (checks passed, or waiting for approval to run) | GitHub checks |
-| Loading dock | Changes merged in the last day (merged, not necessarily live) | GitHub |
-| Ramone's room (Ramone, plus the House alarm lamp) | Estate status, alerts, failed-jobs list | atlas-notify |
-| Night desk, Reporter's corner, the Claudes | Running scheduled jobs, the Reporter, Claude sessions on the PC | the PC reader (below) |
+| Parcels (Bumper) | Routine dependency updates | GitHub pull requests |
+| The boat | Changes merged in the last day (merged, not necessarily live) | GitHub |
+| Lookout | A lamp for each part of the estate, and old drafts gathering dust | the estate reading, GitHub |
+| Ramone's corner, in his own place on the jetty (Ramone, plus the House alarm lamp) | Estate status, alerts, failed-jobs list | atlas-notify |
+| Clock room (Tick), library (Quill), the Claudes | Running scheduled jobs, the Reporter, Claude sessions on the PC | the PC reader (below) |
 
 Rules the page follows:
 
 - Real data only. Example data exists only behind `#demo-...` and carries an on-screen label.
 - A source that cannot be read is shown as fog ("cannot see", a grey worker with a "?"), never as empty, resting or fine.
 - Without the PC reader, the Claudes, Tick and Quill are greyed out with "Can't see yet". If the reader's file is older than five minutes they show "Can't see, PC may be off".
-- Crates move between rooms with an animation only when a real change moves between two refreshes. There is no looping story.
+- Crates move between rooms only when a real change moves between two refreshes: Bumper carries one by the stairs if he is free, otherwise it takes the lift. There is no looping story.
 - The morning meeting is built in the page from the last day's facts. It does not need the Reporter.
 - The old canal page is still served at `/canal`.
 
@@ -193,7 +196,7 @@ Run (Core, after review): `LOCKKEEPER_NOTES_ALLOW=<Mac ip>=Mac,<phone ip>=phone 
 
 ### Replay, daylight and Christmas lights
 
-"Replay last night" walks through the real events of the last 14 hours (events from the atlas-notify feed that are not routine housekeeping, and changes merged in that time), at most 12, in about 30 seconds, with the clock time of each. If none can be read it says it cannot tell whether anything happened. The sky follows London time (dawn 06 to 08, day 08 to 16, dusk 16 to 18, otherwise night), with a sun by day and the moon and stars at night. Christmas lights run along the roof from 1 December to 5 January and stop twinkling when reduced motion is set. `#phase-day`, `#phase-dusk` and `#xmas` or `#noxmas` in the address only exist for testing.
+"Replay last night" walks through the real events of the last 14 hours (events from the atlas-notify feed that are not routine housekeeping, and changes merged in that time), at most 12, in about 30 seconds, with the clock time of each. If none can be read it says it cannot tell whether anything happened. Daylight is described under "The sky" below. Christmas lights run along the roof from 1 December to 5 January and stop twinkling when reduced motion is set. `#phase-day`, `#phase-dusk`, `#moon-22`, `#wx-rain` and `#xmas` or `#noxmas` in the address only exist for testing.
 
 The house page can show a "Leave a note" link: start the house server with `--notes-url http://<core tailscale ip>:8788/`. It is a plain link to the notes page. The house page sends nothing and stays GET only.
 
@@ -237,19 +240,32 @@ The lock house page is no longer one file. `scripts/lockkeeper/static/index.html
 | `house.css` | All styles, including phone, large screen, focus and reduced motion rules |
 | `js/core.js` | Helpers and SVG drawing primitives |
 | `js/data.js` | Rooms, crew, crates, example data and the fog model |
-| `js/layout.js` | Room layout and furniture |
-| `js/characters.js` | The art seam: every character and crate drawing. Swap this file to change the art style |
+| `js/sky.js` | Moon phase, daylight and the weather reading |
+| `js/layout.js` | Where every room, seat and crate is, and the way between them by the stairs |
+| `js/characters.js` | The cloud that stands for cloud sessions, and the crate wrapper |
 | `js/crew.js` | The shared crew rig and the crate drawing. Defines `Crew.create` and `Crew.snapshot` |
 | `js/ramone.js` | Ramone's own rig, drawn from his own description, and the drawing tools (`Ink`) the other rigs use |
 | `js/cast.js` | Claude, Sparks, Bumper, Tick and Quill, one skeleton and set of clothes each |
-| `js/room.js` | Ramone's corner: window with a streetlight, House alarm lamp, chair |
-| `js/art.js` | Puts the crew and the look on the page: still pictures, live motion, light, windows |
-| `js/scene.js` | Building the scene, moving crew, keyboard labels |
+| `js/posters.js` | Four original posters for the office wall |
+| `js/house.js` | The house, sky, moon, boats and signs, as still pictures. Defines `House` |
+| `js/weather.js` | The moving outdoors, on one canvas |
+| `js/art.js` | Puts the crew on the page: still pictures, live motion, stairs, carrying, the lift |
+| `js/scene.js` | The layers, who is where, signs, phone swipe, keyboard labels |
 | `js/words.js` | Headline, facts, and the "what the house can see" list |
 | `js/sheets.js` | Side sheets, replay, dusty shelf, focus handling |
 | `js/boot.js` | Start up, refresh loop, pills |
 
-Behaviour fixes in the same change: a failed refresh now shows one replaceable line (it no longer grows), phone pills wrap with a "More" button and a "More rooms below" cue, text scales on large screens, rooms, crew and crates can be reached with Tab and opened with Enter or Space, Escape closes a sheet, and the headline says "I cannot see the estate status" when the status is unreadable. A "House sees N of 4" pill lists each source the page can and cannot read, separate from whether the estate is fine.
+Behaviour fixes in the same change: a failed refresh now shows one replaceable line (it no longer grows), phone pills wrap with a "More" button and part buttons above the house, text scales on large screens, rooms, crew and crates can be reached with Tab and opened with Enter or Space, Escape closes a sheet, and the headline says "I cannot see the estate status" when the status is unreadable. A "House sees N of 4" pill lists each source the page can and cannot read, separate from whether the estate is fine.
+
+### The sky: moon, daylight and weather
+
+`js/sky.js` decides, `js/house.js` and `js/weather.js` draw.
+
+- The moon phase is worked out in the page from the date (Meeus, chapter 48, main terms), so it is right with no feed at all. The picture always keeps at least a thin sliver, which is a drawing choice; the words under the headline still say "new". On a phone the moon follows the swipe so it is always on screen.
+- Weather comes only from `GET /api/weather`. A missing, unknown or stale reading draws a plain clear sky, and the page then says nothing about the weather. A fresh one is worded with its age ("read 3 min ago"). The page never shows, asks for or receives a location.
+- Dawn and dusk are the 40 minutes each side of the reading's sunrise and sunset. Without them, fixed London hours are used (dawn 06 to 08, day 08 to 16, dusk 16 to 18, otherwise night).
+- Everything outside that moves is one canvas, clipped to the outdoors, so no weather falls in a room or in Ramone's corner. It runs at about 11 frames a second when calm and 24 in rain, snow or wind, stops while the tab is hidden, and is one still frame with reduced motion. Lightning is a slow glow at most every 16 seconds, never a strobe.
+- The still house is redrawn only when something it shows has changed.
 
 ### How the crew is drawn
 
@@ -258,7 +274,7 @@ Behaviour fixes in the same change: a failed refresh now shows one replaceable l
 Two rules when editing a rig:
 
 - Never put `time * speed` inside `sin()` when the speed can change. The longer the page has been open, the bigger the jump. Give the wave its own clock and add to it each frame.
-- Pose is a drawing choice, never a source of facts. Ramone sits while the House alarm lamp is quiet or unreadable and stands to touch it while it is lit; both follow the same `alarm` value as the lamp. Tick's clock shows the time on the device viewing the page.
+- Pose is a drawing choice, never a source of facts. Ramone rests in his chair while the House alarm lamp is quiet or unreadable and gets up to touch it while it is lit; both follow the same `alarm` value as the lamp. Tick's clock shows the time on the device viewing the page.
 
 With reduced motion everyone is a still picture in the same pose, and Tick's picture is redrawn when the minute changes at the next refresh.
 
@@ -299,7 +315,7 @@ The Python logic is tested against real git repositories and a simulated page (r
 
 ## TV mode
 
-Press **T**, use the "TV mode" pill, or open the page with `#tv`. It goes full screen, enlarges the text, hides the controls, and moves a slow camera toward rooms with real activity (a crew member working or asking, a change waiting for Atlas, a failed check), staying 28 seconds on each and showing the whole house when nothing is active. The page shifts a few pixels every minute and dims slightly so nothing sits on the same pixels. It adds no polling, runs at about 15 frames a second only while on, and asks the browser to keep the screen awake where it can. With reduced motion there is no camera, only the shift. Leave with Escape, T, or a double tap or click. Workers sliding between rooms are drawn with a fourth `charSVG` argument, `"walk"`, which the art file may use.
+Press **T**, use the "TV mode" pill, or open the page with `#tv`. It goes full screen, enlarges the text, hides the controls, and moves a slow camera toward rooms with real activity (a crew member working or asking, a change waiting for Atlas, a failed check), staying 28 seconds on each and showing the whole house when nothing is active. The page shifts a few pixels every minute and dims slightly so nothing sits on the same pixels. It adds no polling, moves the camera with one slow CSS transform instead of a redraw loop, and asks the browser to keep the screen awake where it can. With reduced motion there is no camera, only the shift. Leave with Escape, T, or a double tap or click.
 
 ## Health light and estate room
 

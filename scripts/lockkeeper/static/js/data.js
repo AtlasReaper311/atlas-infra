@@ -5,24 +5,25 @@ const AREAC={web:"#7fb8ff",ramone:"#f5a623",estate:"#4ad8c0",watch:"#c79bff",nig
 let alarm="fog";
 const REPO_AREA={"atlas-systems":"web","atlas-article-gen":"web","atlas-scheduler":"web","atlas-twin":"web","ramone-voice":"ramone","ramone-neural-core":"ramone","ramone-memory":"ramone","ramone-uptime-witness":"ramone","atlas-watch":"watch"};
 const areaOf=r=>REPO_AREA[r]||"estate";
+/* at is how a sentence says someone is there */
 const ROOMS=[
- {id:"workshop",name:"WORKSHOP",acc:"#f5a623"},{id:"testing",name:"TESTING BENCH",acc:"#7fb8ff"},{id:"office",name:"ATLAS'S OFFICE",acc:"#4ade80"},{id:"break",name:"BREAK ROOM",acc:"#9aa3b5"},
- {id:"ramone",name:"RAMONE'S ROOM",acc:"#f5a623"},{id:"night",name:"NIGHT DESK",acc:"#ffd37a"},{id:"report",name:"REPORTER'S CORNER",acc:"#d9a7ff"},{id:"dock",name:"LOADING DOCK",acc:"#4ad8c0"}];
+ {id:"workshop",name:"Workshop",at:"in the workshop"},{id:"testing",name:"Test bench",at:"at the test bench"},{id:"parcels",name:"Parcels",at:"in the parcel room"},{id:"break",name:"Kitchen",at:"in the kitchen"},{id:"office",name:"Atlas\u2019s office",at:"in your office"},
+ {id:"report",name:"Library",at:"in the library"},{id:"lookout",name:"The lookout",at:"up in the lookout"},{id:"night",name:"Clock room",at:"in the clock room"},{id:"dock",name:"The boat",at:"on the boat"},{id:"ramone",name:"Ramone\u2019s corner",at:"in his corner by the water"}];
 const CREW=[
- {id:"coreb",name:"Claude on your PC",job:"A Claude session on your PC",kind:"coder",home:"workshop",hx:58,src:"reader",why:"Each Claude Code session on your PC keeps a small status file. The reader on the PC copies only busy or idle and the repo folder name. It never copies what is typed, session names, file paths or file contents."},
- {id:"coreb2",name:"Second Claude on your PC",job:"Another Claude session on your PC",kind:"coder2",home:"workshop",hx:104,src:"reader",why:"Same feed as Claude on your PC. One worker per live session, up to four."},
- {id:"bumper",name:"Bumper",job:"Brings routine updates (Dependabot)",kind:"bumper",home:"workshop",hx:222,src:"real",why:"Open Dependabot pull requests and routine version bumps, read from GitHub."},
- {id:"cloudb",name:"Claude in the cloud",job:"A Claude thread in the cloud",kind:"cloud",home:"workshop",hx:0,src:"guess",why:"Cloud threads cannot be seen live, so this one only sleeps in the window. It is drawn dashed so it is never mistaken for a live signal."},
- {id:"sparks",name:"Sparks",job:"Runs the automatic checks",kind:"sparks",home:"testing",hx:112,src:"real",why:"GitHub's automatic checks (running, passed, failed, or waiting for you to approve them), read from GitHub."},
- {id:"ramone",name:"Ramone",job:"Your assistant. Looks at the house alarm",kind:"ramone",home:"ramone",hx:170,src:"reader",why:"Only signals that really exist: whether Ramone is running, whether Gaming Mode is on (a marker file on your PC), and busy or idle if Core supplies it. Never what he says or who he talks to. The lamp beside him is the House alarm, which reads the estate status and failed-jobs list from atlas-notify."},
- {id:"clock",name:"Tick",job:"Runs the scheduled jobs on your PC",kind:"tick",home:"night",hx:168,src:"reader",why:"The reader on the PC lists which scheduled jobs are running or failed. Job names come from a short friendly list. Any other job shows as \"a private job\"."},
- {id:"quill",name:"Quill",job:"Writes the canal report",kind:"quill",home:"report",hx:80,src:"reader",why:"The Reporter. It is not scheduled yet, so Quill rests until it is switched on."}];
+ {id:"coreb",name:"Claude on your PC",job:"A Claude session on your PC",kind:"coder",home:"workshop",hx:296,hy:889,src:"reader",why:"Each Claude Code session on your PC keeps a small status file. The reader on the PC copies only busy or idle and the repo folder name. It never copies what is typed, session names, file paths or file contents."},
+ {id:"coreb2",name:"Second Claude on your PC",job:"Another Claude session on your PC",kind:"coder2",home:"workshop",hx:350,hy:889,src:"reader",why:"Same feed as Claude on your PC. One worker per live session, up to four."},
+ {id:"bumper",name:"Bumper",job:"Brings routine updates (Dependabot)",kind:"bumper",home:"parcels",hx:1112,hy:889,src:"real",why:"Open Dependabot pull requests and routine version bumps, read from GitHub."},
+ {id:"cloudb",name:"Claude in the cloud",job:"A Claude thread in the cloud",kind:"cloud",home:"workshop",hx:112,hy:520,src:"guess",why:"Cloud threads cannot be seen live, so this one only sleeps above the house. It is drawn dashed so it is never mistaken for a live signal."},
+ {id:"sparks",name:"Sparks",job:"Runs the automatic checks",kind:"sparks",home:"testing",hx:618,hy:889,src:"real",why:"GitHub's automatic checks (running, passed, failed, or waiting for you to approve them), read from GitHub."},
+ {id:"ramone",name:"Ramone",job:"Your assistant. Looks at the house alarm",kind:"ramone",home:"ramone",hx:1586,hy:889,src:"reader",why:"Only signals that really exist: whether Ramone is running, whether Gaming Mode is on (a marker file on your PC), and busy or idle if Core supplies it. Never what he says or who he talks to. The small lamp on his windowsill is the House alarm, which reads the estate status and failed-jobs list from atlas-notify."},
+ {id:"clock",name:"Tick",job:"Runs the scheduled jobs on your PC",kind:"tick",home:"night",hx:1086,hy:549,src:"reader",why:"The reader on the PC lists which scheduled jobs are running or failed. Job names come from a short friendly list. Any other job shows as \"a private job\"."},
+ {id:"quill",name:"Quill",job:"Writes the canal report",kind:"quill",home:"report",hx:1086,hy:719,src:"reader",why:"The Reporter. It is not scheduled yet, so Quill rests until it is switched on."}];
 const CID=Object.fromEntries(CREW.map(c=>[c.id,c]));
-const SLOTS={workshop:[[160,152],[186,152],[173,134],[199,134]],testing:[[196,158],[222,158],[209,140]],office:[[214,160],[240,160],[227,142]]};
-const REST=[[56,193,1],[90,193,1],[124,193,1],[158,193,1],[200,209,0],[226,205,0],[248,209,0],[214,192,0]];
 const STAGE_ROOM={open:"workshop",failed:"workshop",checking:"testing",yours:"office",shipped:"dock"};
+/* a routine update that is not being tested right now waits in the parcel room, where Bumper brings them in */
+const crateRoom=c=>c.routine&&c.stage==="checking"&&c.checks!=="pending"?"parcels":STAGE_ROOM[c.stage];
 const STAGE_WORDS={open:"A draft, being worked on in the workshop",failed:"A check failed, so it is back in the workshop",checking:"Open, with its checks running or not all seen yet",yours:"Waiting for your yes in your office",shipped:"Merged in the last day (merged, not necessarily live yet)"};
-let NOTESKEY="",NOTES=null,MD=null,crates=[],duty={},fogIds=[],meeting=false,allFog=false,ghFog=false,crewOn=false,crewReason="not_configured",demoMode=false;
+let NOTES=null,MD=null,crates=[],duty={},fogIds=[],meeting=false,allFog=false,ghFog=false,crewOn=false,crewReason="not_configured",demoMode=false;
 const safeUrl=u=>/^https:\/\/github\.com\//.test(u||"")?u:null;
 const isNeed=b=>b.checks==="approval"||(b.stage==="ready"&&!b.routine);
 function plainTitle(b){const t=String(b.title||"");let m=/^(?:chore|build)\(deps[^)]*\):\s*bump\s+(.+?)\s+from\b/i.exec(t)||/^bump\s+(.+?)\s+from\b/i.exec(t);if(m)return "Update "+m[1];return t.replace(/^(feat|fix|docs|chore|ci|test|refactor)(\([^)]*\))?:\s*/i,"");}

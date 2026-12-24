@@ -78,6 +78,7 @@
       c.faceX += (c.facing - c.faceX) * (1 - Math.exp(-dt * 12)); if (abs(c.faceX - c.facing) < 0.02) c.faceX = c.facing;
       var q, p = shared(c, c.time, d); p = M.pose(c, c.time, p, d) || p;
       if (c.shut) { p.lid = 1; p.hd += 0.16; p.smile = 0.2; }
+      if (c.nod) { p.hd += 0.07 * sin(c.time * 5.6); p.py += 0.5 * sin(c.time * 5.6 + 0.6); } // keeping time with the music
       polar(p, d);
       if (c.fresh && c.P) { c.off = {}; for (q in p) c.off[q] = c.P[q] - p[q]; c.age = 0; }
       c.fresh = false; c.age += frozen ? 1 : dt;
@@ -117,7 +118,7 @@
   }
   var STATES = ['idle', 'walk', 'sit', 'type', 'carry', 'sleep', 'celebrate', 'hand', 'work', 'off'];
   function snapshot(kind, state, o) {
-    o = o || {}; var c = create(kind, { scale: o.scale || 1, palette: o.palette }); c.time = o.time == null ? 2.1 : o.time; c.wave = 1; c.forceShut = !!o.closed; c.setState(state); c.since = { celebrate: 0.62 }[state] || 0.4;
+    o = o || {}; var c = create(kind, { scale: o.scale || 1, palette: o.palette }); c.time = o.time == null ? 2.1 : o.time; c.wave = 1; c.forceShut = !!o.closed; Object.assign(c, o.has); c.setState(state); c.since = { celebrate: 0.62 }[state] || 0.4;
     if (state === 'walk' || state === 'carry') { c.moving = c.mv = c.flow = 1; c.phase = o.phase == null ? 0.35 : o.phase; }
     c.P = null; c.fresh = false; c.off = null; c.tick(0.05, true); var hp = c.holdPoint(), d = MEMBERS[kind].d;
     return { svg: c.el.innerHTML, top: (d.top - (c.P.sit ? max(0, d.stand - 25) : 0)) * c.scale, hold: { x: hp.x, y: hp.y }, ph: d.stand * c.scale };
