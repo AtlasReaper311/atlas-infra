@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lockkeeper</title>
+<style>
+:root{--bg:#0a0a0f;--b1:#111118;--b2:#1a1a24;--bd:rgba(255,255,255,.08);--t:#e8e8e0;--td:#aaa9a0;--tf:#6a6a76;--a:#f5a623;--g:#4ade80;--r:#e24b4a}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--t);font:14px/1.6 "IBM Plex Mono",ui-monospace,monospace;padding:0 24px 40px;max-width:1200px;margin:0 auto}
+header{display:flex;gap:16px;align-items:center;height:56px;border-bottom:1px solid var(--bd)}
+h1{font:400 26px Georgia,serif}h2{font:400 18px Georgia,serif;margin-bottom:8px}
+.pill{border:1px solid var(--bd);border-radius:20px;padding:1px 10px;font-size:11px;color:var(--td)}
+.fair{color:var(--g)}.storm{color:var(--r)}.fog{color:var(--a)}
+.card{background:var(--b1);border:1px solid var(--bd);border-radius:6px;padding:14px;margin-top:16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.row{border-bottom:1px solid var(--bd);padding:5px 0;color:var(--td);font-size:12px}.row b{color:var(--t);font-weight:500}
+a{color:var(--a)}svg text{fill:var(--tf);font-size:11px}
+.note{color:var(--tf);font-size:12px}
+</style></head><body>
+<header><h1>Lockkeeper</h1><span class="note">studio view, read only</span><span style="flex:1"></span><span id="weather" class="pill">loading</span></header>
+<div class="card"><h2>The canal</h2><svg id="canal" width="100%" viewBox="0 0 1100 330" role="img" aria-label="Canal of open pull requests by lock"></svg>
+<p class="note">Boats are your open pull requests, placed by real check state. Fog means unknown, never failed. The merge and deploy keys are not here: boats link to GitHub.</p></div>
+<div class="grid">
+<div class="card"><h2>Drawer</h2><div id="drawer"></div></div>
+<div class="card"><h2>Recent events</h2><div id="events"></div></div>
+</div>
+<div class="card"><h2>Sources</h2><div id="sources" class="note"></div><h2 style="margin-top:12px">Not connected yet</h2><div id="missing" class="note"></div></div>
+<script>
+const LOCKS=[["queue","QUEUE","draft PRs"],["build","BUILD","crew working"],["checks","CHECKS","CI running or red"],["merge","MERGE LOCK","green, awaits you"],["deploy","DEPLOY LOCK","not tracked yet"]];
+const NS="http://www.w3.org/2000/svg";
+const el=(n,a={},t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;return e};
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function draw(d){
+ const s=document.getElementById("canal");s.replaceChildren();
+ const w=1100/5;
+ s.append(el("rect",{x:0,y:90,width:1100,height:220,fill:"#0f1a26"}));
+ LOCKS.forEach((l,i)=>{const x=i*w;
+  if(i)s.append(el("line",{x1:x,y1:80,x2:x,y2:320,stroke:"#f5a623","stroke-width":2}));
+  s.append(el("text",{x:x+10,y:50},l[1]));s.append(el("text",{x:x+10,y:68},l[2]));});
+ const by={};d.boats.forEach(b=>(by[b.lock]=by[b.lock]||[]).push(b));
+ const colour={green:"#4ade80",red:"#e24b4a",pending:"#f5a623",unknown:"#8888a0"};
+ LOCKS.forEach((l,i)=>(by[l[0]]||[]).slice(0,6).forEach((b,j)=>{
+  const x=i*w+12,y=104+j*34,c=colour[b.checks]||colour.unknown;
+  const a=el("a",{href:b.url||"#",target:"_blank",rel:"noopener noreferrer"});
+  a.append(el("path",{d:`M${x} ${y} h${w-32} l-10 22 h-${w-52}z`,fill:"#16202e",stroke:c,"stroke-dasharray":b.checks==="unknown"?"4 3":"0"}));
+  const t=el("text",{x:x+8,y:y+15});t.style.fill="#e8e8e0";t.textContent=`${b.id} ${b.checks}`.slice(0,26);a.append(t);
+  const tt=el("title");tt.textContent=`${b.title} (${b.repo}#${b.number}, head ${b.head_sha})`;a.append(tt);s.append(a);}));
+ const sea=(by.sea||[]).length;
+ if(d.sources.pull_requests==="fog")s.append(el("text",{x:10,y:300},"fog: GitHub unreadable, boats unknown"));
+ else if(!d.boats.length)s.append(el("text",{x:10,y:300},"No open pull requests visible."));
+}
+function lists(d){
+ const w=document.getElementById("weather");w.textContent=d.weather.label;w.className="pill "+d.weather.kind;w.title=d.weather.detail||"";
+ document.getElementById("drawer").innerHTML=d.drawer.length?d.drawer.map(e=>`<div class="row"><b>${esc(e.state)}</b> ${esc(e.kind)} ${esc(e.repo)}<br>${esc(e.summary)} (attempts ${esc(e.attempts)})</div>`).join(""):'<div class="row">Empty, or the drawer is fog. See sources.</div>';
+ document.getElementById("events").innerHTML=d.events.map(e=>`<div class="row"><b>${esc((e.ts||"").slice(11,16))}</b> ${esc(e.level)} ${esc(e.event||e.title||"")} ${e.attention?"["+esc(e.attention)+"]":""}</div>`).join("")||'<div class="row">No events readable.</div>';
+ document.getElementById("sources").textContent=Object.entries(d.sources).map(([k,v])=>`${k}: ${v}`).join(" | ")+` | generated ${d.generated_at}`;
+ document.getElementById("missing").innerHTML=d.not_connected.map(x=>`<div>- ${esc(x)}</div>`).join("");
+}
+async function load(){try{const r=await fetch("/api/canal");const d=await r.json();draw(d);lists(d)}catch(e){document.getElementById("weather").textContent="fog: server unreachable";document.getElementById("weather").className="pill fog"}}
+load();setInterval(load,60000);
+</script></body></html>
