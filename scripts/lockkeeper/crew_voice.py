@@ -67,11 +67,44 @@ VOICES = {"quill": "Quill", "sparks": "Sparks", "ramone": "Ramone", "tick": "Tic
 AVATAR_BASE = "https://raw.githubusercontent.com/AtlasReaper311/atlas-infra/main/docs/lockkeeper/avatars"
 
 
-def with_face(body: dict[str, Any], env: dict[str, str]) -> dict[str, Any]:
+# Each member's colour is their coat colour in the lock house. Red is kept for "stuck".
+COLOURS = {"Quill": 0xA87BE0, "Sparks": 0x4A86E0, "Bumper": 0x5FCF86, "Tick": 0xFFD37A, "Ramone": 0xF5A623}
+RED = 0xE5484D
+LABELS = {"stuck": "\u26a0 STUCK", "needs": "\u25cf NEEDS YOU", "daily": "\u2600 DAILY LINE", "test": "\u2713 TEST", "sample": "\u2713 SAMPLE"}
+
+
+def dress(body: dict[str, Any], env: dict[str, str]) -> dict[str, Any]:
+    """Turn a plain message into an embed: the member's colour bar, a word label (so colour is never the only
+    signal), and the member's picture from the public repository. Red bar only for stuck."""
+    name = str(body["username"])
+    kind = str(body.get("kind") or "daily")
+    out: dict[str, Any] = {
+        "username": name,
+        "embeds": [{
+            "title": LABELS.get(kind, "\u25cf " + kind.upper()),
+            "description": str(body.get("content", ""))[:1800],
+            "color": RED if kind == "stuck" else COLOURS.get(name, 0x9AA3B5),
+            "footer": {"text": f"{name} \u00b7 lock house"},
+        }],
+        "allowed_mentions": {"parse": []},
+    }
     base = env.get("LOCKKEEPER_AVATAR_BASE", AVATAR_BASE).rstrip("/")
     if base:
-        body["avatar_url"] = f"{base}/{str(body['username']).lower()}.png"
-    return body
+        out["avatar_url"] = f"{base}/{name.lower()}.png"
+    return out
+
+
+with_face = dress  # older name
+
+
+SAMPLES = [
+    ("Quill", "daily", "Afternoon. 2 waiting for your yes, 1 with failed checks. 5 shipped in the last day."),
+    ("Sparks", "needs", "atlas-infra #123 passed its checks and is waiting for your yes."),
+    ("Sparks", "stuck", "checks failed on atlas-infra #124."),
+    ("Bumper", "stuck", "checks failed on the routine update atlas-notify #77."),
+    ("Tick", "stuck", "Nightly self-check failed at 03:46, runs again at 03:45."),
+    ("Ramone", "stuck", "2 failed jobs in the drawer."),
+]
 
 
 def local_hour(now: datetime.datetime) -> int:
@@ -183,8 +216,11 @@ def decide(canal: dict[str, Any], now: datetime.datetime, state: dict[str, Any],
     lines = [e["text"] for e in fresh[:6]]
     if len(fresh) > 6:
         lines.append(f"and {len(fresh) - 6} more")
-    text = ("Needs you: " if any(e["key"].startswith("you:") for e in fresh) else "Stuck: ") + "; ".join(lines) + "."
-    return {"username": VOICES[who], "content": text[:1800], "allowed_mentions": {"parse": []}}, st
+    needs = any(e["key"].startswith("you:") for e in fresh)
+    stuck = any(not e["key"].startswith("you:") for e in fresh)
+    text = "; ".join(lines) + "."
+    # Stuck wins the label and the red bar; a pure "needs you" keeps the member's own colour.
+    return {"username": VOICES[who], "content": text[:1800], "kind": "stuck" if stuck else "needs", "allowed_mentions": {"parse": []}}, st
 
 
 def greeting(now: datetime.datetime) -> str:
@@ -234,12 +270,21 @@ def save_state(path: str, st: dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
-def run(canal: dict[str, Any], env: dict[str, str], now: datetime.datetime, post: bool, sender: Post = _post, test: bool = False) -> str:
+def run(canal: dict[str, Any], env: dict[str, str], now: datetime.datetime, post: bool, sender: Post = _post, test: bool = False, samples: bool = False) -> str:
     hook = env.get("LOCKKEEPER_DISCORD_HOOK")
+    if samples:
+        if not hook:
+            return "no webhook, nothing posted"
+        try:
+            for name, kind, text in SAMPLES:
+                sender(hook, dress({"username": name, "content": "Sample, not real: " + text, "kind": kind if kind != "daily" else "sample"}, env))
+        except (urllib.error.URLError, OSError):
+            return "sample post failed"  # never prints the address
+        return f"posted {len(SAMPLES)} samples"
     if test:
         if not hook:
             return "no webhook, nothing posted"
-        body = with_face({"username": "Quill", "content": "Test from the lock house, nothing is wrong.", "allowed_mentions": {"parse": []}}, env)
+        body = dress({"username": "Quill", "content": "Test from the lock house, nothing is wrong.", "kind": "test"}, env)
         try:
             sender(hook, body)
         except (urllib.error.URLError, OSError):
@@ -252,9 +297,9 @@ def run(canal: dict[str, Any], env: dict[str, str], now: datetime.datetime, post
     live = bool(post and env.get("LOCKKEEPER_VOICE_ON") == "1" and hook)
     today = now.astimezone(datetime.timezone.utc).date().isoformat()
     if daily_due(now, state, gaming):
-        msg = with_face({"username": "Quill", "content": daily_line(canal, now), "allowed_mentions": {"parse": []}}, env)
+        msg = dress({"username": "Quill", "content": daily_line(canal, now), "kind": "daily"}, env)
         if not live:
-            return f"would post as Quill: {msg['content']}"
+            return f"would post as Quill: {msg['embeds'][0]['description']}"
         try:
             sender(hook, msg)
         except (urllib.error.URLError, OSError):
@@ -265,14 +310,14 @@ def run(canal: dict[str, Any], env: dict[str, str], now: datetime.datetime, post
         save_state(state_path, st)
         return "posted as Quill (daily line)"
     msg, st = decide(canal, now, state, cap, gaming)
-    msg = with_face(msg, env) if msg else msg
+    msg = dress(msg, env) if msg else msg
     st["daily_day"] = state.get("daily_day")
     if msg is None:
         if live:
             save_state(state_path, st)  # keeps the first-run baseline and forgets cleared events
         return "nothing to post"
     if not live:
-        return f"would post as {msg['username']}: {msg['content']}"  # state not saved on a dry run
+        return f"would post as {msg['username']}: {msg['embeds'][0]['description']}"  # state not saved on a dry run
     try:
         sender(hook, msg)
     except (urllib.error.URLError, OSError):
@@ -284,8 +329,12 @@ def run(canal: dict[str, Any], env: dict[str, str], now: datetime.datetime, post
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--post", action="store_true")
+    ap.add_argument("--samples", action="store_true", help="post one labelled sample from each crew member, side by side (no state touched)")
     ap.add_argument("--test", action="store_true", help="post one labelled test message; no state, cap or memory is touched")
     args = ap.parse_args(argv)
+    if args.samples:
+        print(run({}, dict(os.environ), datetime.datetime.now(datetime.timezone.utc), True, samples=True))
+        return 0
     if args.test:
         print(run({}, dict(os.environ), datetime.datetime.now(datetime.timezone.utc), True, test=True))
         return 0

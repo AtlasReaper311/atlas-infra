@@ -171,3 +171,5 @@ Crew voice, who speaks: Sparks for failed or waiting checks, Bumper only for a r
 ### Dusty shelf
 
 The "Dusty shelf" button lists drafts nobody has touched for more than 7 days, oldest first, each with "finish it, or bin it?" and an Open on GitHub button. It only suggests. It closes and changes nothing, and says it cannot see when GitHub is unreadable, never "empty".
+
+Crew voice, colours: each post is a Discord embed. The bar is the member's coat colour in the lock house (Quill purple, Sparks blue, Bumper green, Tick yellow, Ramone amber), with the member's picture and name. Red is kept for something stuck, and every post also carries a word label (`STUCK`, `NEEDS YOU`, `DAILY LINE`, `TEST`, `SAMPLE`) so colour is never the only signal. `run-crew-voice.ps1 -Samples` posts six clearly labelled samples (one per member, plus the red stuck ones) side by side and touches no state.
