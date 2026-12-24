@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from lockkeeper.house import House, dumps, probe_for  # noqa: E402
 from lockkeeper.spine import build_canal, crew_state  # noqa: E402
+from lockkeeper.weather import Weather  # noqa: E402
 
 STATIC = Path(__file__).resolve().parent / "static"
 CACHE_SECONDS = 30
@@ -63,7 +64,7 @@ def notes_link(notes_url: str) -> str:
     return f'<a id="notes-link" href="{notes_url}" style="color:#f2c14e;font-weight:600;text-decoration:none">Leave a note</a>'
 
 
-def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "", house: House | None = None) -> type[BaseHTTPRequestHandler]:
+def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "", house: House | None = None, weather: Weather | None = None) -> type[BaseHTTPRequestHandler]:
     cache: dict[str, Any] = {"at": 0.0, "body": None}
 
     class Handler(BaseHTTPRequestHandler):
@@ -93,6 +94,9 @@ def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "", ho
                 self._send(200, (STATIC / entry).read_bytes(), STATIC_FILES[entry])
             elif path == "/api/notes":
                 self._send(200, json.dumps(notes_state(os.environ)).encode("utf-8"), "application/json")
+            elif path == "/api/weather":
+                body = weather.current() if weather is not None else {"state": "unknown", "reason": "not_configured"}
+                self._send(200, json.dumps(body).encode("utf-8"), "application/json")
             elif path == "/api/estate" and house is not None:
                 self._send(200, dumps(house.estate()), "application/json")
             elif path == "/api/days" and house is not None:
@@ -133,7 +137,9 @@ def main(argv: list[str] | None = None) -> int:
         print("refusing to bind every interface; use the Tailscale address", file=sys.stderr)
         return 2
     house = House(dict(os.environ), repo_root=Path(__file__).resolve().parents[2], interval=args.selftest_interval)
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(build_canal, args.notes_url, house))
+    weather = Weather(dict(os.environ))
+    weather.start()
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(build_canal, args.notes_url, house, weather))
     house.page_probe = probe_for(args.host, args.port)
     loop = house.start_selftest_loop()
     print(f"lockkeeper studio view on http://{args.host}:{args.port} (read only)")

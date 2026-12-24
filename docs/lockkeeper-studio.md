@@ -334,3 +334,9 @@ The Today sheet and Sparks' "Has anything been failing for days?" answer read `G
 ### Why the updater must not run its tests under pythonw.exe
 
 The updater runs from a scheduled `pythonw.exe`, which has no console. `CREATE_NO_WINDOW` only hides the console of a console program, so a `pythonw.exe` child still has none, and every console program beneath it (git, the test run) opened its own visible window. On Core that was about two minutes of flashing windows per update. The pre-check now starts its compile, test and trial-page steps with the `python.exe` beside `pythonw.exe` and `CREATE_NO_WINDOW`, which gives them one hidden console that all descendants share. `scripts/tests/test_lockkeeper_console.py` proves this on Windows CI by starting a probe from `pythonw.exe` and checking that the grandchild shares a hidden console.
+
+## Weather
+
+`/api/weather` serves the real weather from Open-Meteo (no key, no account). Each machine fetches for itself every 20 minutes and keeps a small cache file, so the house keeps its weather when the other machine or Home Assistant is down. The reply gives condition, temperature, feels-like, wind and gusts, humidity, rain in the last hour, sunrise and sunset, the time it was read, its age in minutes, a `stale` flag (set after 60 minutes without a good reading) and the moon phase, which is computed from the date and needs no source.
+
+The position comes from one local file named by `LOCKKEEPER_WEATHER_CONFIG`, holding `{"latitude": ..., "longitude": ...}`. It is rounded to one decimal place on load (town level), and it lives outside the repository. It is never logged, never written to the cache and never served. With no file the endpoint reports `{"state": "unknown", "reason": "not_configured"}` and the house makes no request to Open-Meteo. `LOCKKEEPER_WEATHER_CACHE` names the cache file; without it the reading is kept in memory only.
