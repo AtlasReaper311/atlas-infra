@@ -49,6 +49,7 @@ def write_atomic(path: Path, payload: dict[str, Any]) -> None:
         try:
             os.unlink(tmp)
         except OSError:
+            # The temporary file may already be gone; the original error is re-raised below.
             pass
         raise
 
