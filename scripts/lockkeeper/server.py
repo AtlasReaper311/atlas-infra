@@ -36,7 +36,7 @@ SECURITY_HEADERS = {
 
 STATIC_FILES = {
     "house.css": "text/css; charset=utf-8",
-    **{f"js/{n}.js": "text/javascript; charset=utf-8" for n in ("core", "data", "sky", "layout", "characters", "crew", "ramone", "cast", "posters", "house", "weather", "art", "scene", "words", "next", "estate", "ask", "days", "memories", "sheets", "tv", "boot")},
+    **{f"js/{n}.js": "text/javascript; charset=utf-8" for n in ("core", "data", "sky", "layout", "characters", "crew", "ramone", "cast", "posters", "house", "weather", "art", "scene", "home", "words", "next", "estate", "ask", "days", "memories", "sheets", "tv", "boot")},
 }
 
 
@@ -55,6 +55,13 @@ def notes_state(env: dict[str, str]) -> dict[str, Any]:
         return {"available": False, "reason": "unreadable"}
     keep = ("id", "repo", "text", "off_limits", "written_by", "by", "created_at")
     return {"available": True, "notes": [{k: n.get(k) for k in keep} for n in notes[-50:]]}
+
+
+def private_art(env: dict[str, str]) -> Path | None:
+    """The drawing of the person who lives here, kept outside the public repository. The path comes from this machine's private settings, never from a request."""
+    raw = env.get("LOCKKEEPER_PRIVATE_ART", "")
+    path = Path(raw) if raw else None
+    return path if path is not None and path.suffix == ".js" and path.is_file() else None
 
 
 def notes_link(notes_url: str) -> str:
@@ -83,6 +90,7 @@ def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "", ho
             path = self.path.split("?", 1)[0]
             if path in {"/", "/index.html"}:
                 page = (STATIC / "index.html").read_text(encoding="utf-8").replace("<!--NOTES-LINK-->", notes_link(notes_url))
+                page = page.replace("<!--PRIVATE-ART-->", '<script src="static/js/atlas.js"></script>' if private_art(os.environ) else "")
                 self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
             elif path == "/canal":
                 self._send(200, (STATIC / "canal.html").read_bytes(), "text/html; charset=utf-8")
@@ -92,6 +100,8 @@ def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "", ho
                 # Pick the whitelisted entry itself, so the request text never becomes part of a file path.
                 entry = next(n for n in STATIC_FILES if n == path[len("/static/"):])
                 self._send(200, (STATIC / entry).read_bytes(), STATIC_FILES[entry])
+            elif path == "/static/js/atlas.js" and (art := private_art(os.environ)) is not None:
+                self._send(200, art.read_bytes(), "text/javascript; charset=utf-8")
             elif path == "/api/notes":
                 self._send(200, json.dumps(notes_state(os.environ)).encode("utf-8"), "application/json")
             elif path == "/api/weather":

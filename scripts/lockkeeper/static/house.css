@@ -23,6 +23,12 @@ body:not(.phone){display:flex;flex-direction:column;height:100vh;min-height:760p
 .hud #wx{font-size:.84em;color:#8f97ad}
 /* a phone: one part of the house at a time, swiped sideways */
 .phone #stage{height:auto;min-height:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none}.phone #stage::-webkit-scrollbar{display:none}
+/* the house comes right after the headline. The card, the buttons and the longer words follow it */
+body.phone:not(.tv){display:flex;flex-direction:column}body.phone:not(.tv) .hud,body.phone:not(.tv) .hud>div:first-child{display:contents}body.phone:not(.tv)>*{flex:none;order:9}
+body.phone:not(.tv) #head{order:0;max-width:none;padding:14px 16px 0;position:relative}body.phone:not(.tv) #sub{order:1;max-width:none;padding:0 16px}body.phone:not(.tv) #stale{order:2;max-width:none;padding:0 16px}body.phone:not(.tv) #parts{order:3}body.phone:not(.tv) #stage{order:4}
+body.phone:not(.tv) #next{order:5;margin:12px 16px 0;max-width:none}body.phone:not(.tv) #wx{order:6;max-width:none;padding:10px 16px 0;font-size:1em}body.phone:not(.tv) #lamp{order:7;margin:10px 16px 0;align-self:flex-start}body.phone:not(.tv) .ctl{order:8;max-width:none;padding:12px 16px 24px;align-items:flex-start}
+/* the moon always wins over a cloud on a small screen */
+.phone #moon{z-index:1}.phone #back,.phone #fx,.phone #c{z-index:2}
 .phone #snaps{display:block}#snaps i{position:absolute;top:0;width:1px;height:1px;scroll-snap-align:center}
 .phone #parts{display:flex;gap:8px;overflow-x:auto;padding:8px 14px;scrollbar-width:none;position:relative}.phone #parts::-webkit-scrollbar{display:none}
 #parts button{flex:none;font:600 14px/1 ui-rounded,"SF Pro Rounded",Nunito,"Segoe UI",system-ui,sans-serif;color:#fdf3df;background:#1d2b5c;border:0;border-radius:22px;min-height:44px;padding:0 16px;cursor:pointer}#parts button[aria-current=true]{background:#ffc266;color:#2a1608}
@@ -43,7 +49,11 @@ body:not(.phone){display:flex;flex-direction:column;height:100vh;min-height:760p
 #replay{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:7;background:#0d0e15f2;border:1px solid #ffffff2a;border-radius:12px;padding:10px 16px;width:min(520px,92vw);display:none;font-size:13px}
 #replay.on{display:block}#replay time{color:var(--td);margin-right:8px}#replay .bar{height:3px;background:#ffffff22;margin-top:8px}#replay .bar i{display:block;height:3px;background:#f5a623;width:0}
 .practice{border:1px dashed #ffd37a;border-radius:8px;padding:8px 10px;margin-top:6px;font-size:12px;color:#ffe9a8}.btn2{font:inherit;border:1px solid #ffd37a;background:transparent;color:#ffe9a8;border-radius:999px;padding:5px 12px;cursor:pointer;margin-top:6px}
-@media(prefers-reduced-motion:reduce){.drift,.pulse,.cl{animation:none}.sheet{transition:none}}
+.cat{transform-box:fill-box;transform-origin:50% 100%;animation:cat 4.6s ease-in-out infinite}@keyframes cat{50%{transform:scale(1.015,1.05)}}
+.cone{transform-box:fill-box;transform-origin:50% 50%;animation:cone 1.12s ease-in-out infinite}@keyframes cone{50%{transform:scale(1.07)}}
+.think{animation:think 3.2s ease-in-out infinite}@keyframes think{50%{opacity:.55}}.dot{animation:dot 1.8s ease-in-out infinite}.d1{animation-delay:.3s}.d2{animation-delay:.6s}@keyframes dot{50%{opacity:.3}}
+.note{opacity:0;animation:note 4.5s ease-out infinite}.n1{animation-delay:1.5s}.n2{animation-delay:3s}@keyframes note{0%{opacity:0;transform:none}20%{opacity:.95}100%{opacity:0;transform:translate(14px,-62px)}}
+@media(prefers-reduced-motion:reduce){.drift,.pulse,.cl,.cat,.cone,.note,.think,.dot{animation:none}.n0{opacity:.9}.sheet{transition:none}}
 
 :focus-visible{outline:2px solid #ffd37a;outline-offset:2px;border-radius:4px}
 svg [tabindex]:focus-visible{outline:none}
@@ -71,7 +81,7 @@ body.tv .hud h1{font-size:clamp(28px,3.4vw,84px);max-width:90vw}
 body.tv .hud{padding:2vh 3vw 0}
 body.tv .next{margin:1vh 3vw 0;max-width:94vw}
 body.tv{display:flex;flex-direction:column;height:100vh}body.tv #stage{flex:1 1 auto;height:auto;min-height:0}body.tv .hud h1{font-size:clamp(26px,2.8vw,72px)}
-body.tv #world{transition:transform 9s cubic-bezier(.45,.05,.3,1)}
+#world.look{transition:transform 2.4s cubic-bezier(.45,.05,.3,1)}body.tv #world{transition:transform 9s cubic-bezier(.45,.05,.3,1)}@media(prefers-reduced-motion:reduce){#world.look,body.tv #world{transition:none}}
 body.tv.tvidle{cursor:none}
 body.tv #replay{font-size:1em}
 body.tv::after{content:"";position:fixed;inset:0;background:#000;opacity:.12;pointer-events:none;z-index:9}

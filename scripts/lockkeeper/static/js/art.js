@@ -14,10 +14,12 @@ const RAMONE_CHAIR=1586,RAMONE_SILL=1723;
 function ramoneAtHome(st){
  if(st==="off")return{pose:"off",x:RAMONE_SILL};
  if(st!=="fog"&&alarmLamp()==="alert")return{pose:"break",x:RAMONE_SILL};
+ const a=typeof ramoneActivity==="function"?ramoneActivity():null; // from /api/home. null means unknown
+ if(a)return a==="using_tool"?{pose:"work",x:RAMONE_SILL}:a==="resting"?{pose:"rest",x:RAMONE_CHAIR}:{pose:"sit",x:RAMONE_CHAIR-12};
  if(st==="work")return{pose:"work",x:RAMONE_SILL};
  return{pose:"rest",x:RAMONE_CHAIR};}
 /* what a drawing depends on besides the worker's own state. scene.js adds this to the key that decides when to redraw someone */
-function artKey(c){const party=typeof birthday==="function"&&birthday()?"cake":"";return party+(c.kind==="ramone"?alarmLamp():c.kind==="tick"&&!liveOn()?String(Math.floor(Date.now()/60000)):"");}
+function artKey(c){const party=typeof birthday==="function"&&birthday()?"cake":"";return party+(c.kind==="ramone"?alarmLamp()+(typeof ramoneActivity==="function"?ramoneActivity()||"":""):c.kind==="tick"&&!liveOn()?String(Math.floor(Date.now()/60000)):"");}
 /* the bubble above the head, shared by the still pictures and the live rig */
 function mixProps(st,top){const y=-(top+14);
  if(st==="ask")return `<g class="pulse">${ci(0,y,10,"#f5a623",1)}${tx(0,y+4.5,"!",14,"#0a0a0f","middle",700,'stroke="none"')}</g>`;
