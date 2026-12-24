@@ -182,3 +182,7 @@ Ramone's character and room show the real assistant. The reader writes one more 
 - `running` and `state`: an optional `--ramone-file` JSON that Core writes with `written_at`, `running` (true or false) and `state` (busy or idle). Every other key is dropped, and a file with no `written_at`, or one older than 3 minutes, is ignored so an old file never looks current. Without it they are unknown and Ramone is shown greyed out as "cannot see", never as resting.
 
 Nothing about what he says or to whom is read. The House alarm (estate status and failed-jobs list from atlas-notify) is a lamp in his room, labelled, and the Discord webhook uses the same name so it cannot be mistaken for him.
+
+### Replay, daylight and Christmas lights
+
+"Replay last night" walks through the real events of the last 14 hours (events from the atlas-notify feed that are not routine housekeeping, and changes merged in that time), at most 12, in about 30 seconds, with the clock time of each. If none can be read it says it cannot tell whether anything happened. The sky follows London time (dawn 06 to 08, day 08 to 16, dusk 16 to 18, otherwise night), with a sun by day and the moon and stars at night. Christmas lights run along the roof from 1 December to 5 January and stop twinkling when reduced motion is set. `#phase-day`, `#phase-dusk` and `#xmas` or `#noxmas` in the address only exist for testing.
