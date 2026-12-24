@@ -41,7 +41,7 @@ from typing import Any, Callable
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from lockkeeper.ops_common import (  # noqa: E402
-    Probe, append_repair, check_host, load_json, ops_lock, probe_health, save_json, state_dir, utcnow, wait_for_health,
+    Probe, append_repair, check_host, load_json, ops_lock, probe_health, save_json, state_dir, utcnow, wait_for_health, NO_WINDOW,
 )
 from lockkeeper.watchdog import SystemdRestarter, TaskRestarter  # noqa: E402
 
@@ -52,7 +52,7 @@ Git = Callable[..., "subprocess.CompletedProcess[str]"]
 
 
 def git(repo: Path, *args: str, timeout: int = GIT_TIMEOUT) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=timeout, check=False)  # noqa: S603,S607 fixed argv, no shell
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=timeout, check=False, creationflags=NO_WINDOW)  # noqa: S603,S607 fixed argv, no shell
 
 
 def rev(repo: Path, ref: str) -> str | None:
@@ -86,14 +86,14 @@ def precheck(repo: Path, commit: str, python: str = sys.executable, probe: Probe
         if git(repo, "worktree", "add", "--detach", str(tree), commit).returncode != 0:
             return False, "could not check out the new version to test it"
         sources = [str(p) for p in sorted((tree / "scripts" / "lockkeeper").glob("*.py"))]
-        if not sources or subprocess.run([python, "-m", "py_compile", *sources], env=clean_env(), capture_output=True, timeout=60, check=False).returncode != 0:  # noqa: S603
+        if not sources or subprocess.run([python, "-m", "py_compile", *sources], env=clean_env(), capture_output=True, timeout=60, check=False, creationflags=NO_WINDOW).returncode != 0:  # noqa: S603
             return False, "the new version does not compile"
-        tests = subprocess.run([python, "-m", "unittest", "discover", "-s", "scripts/tests", "-p", "test_lockkeeper*.py"], cwd=tree, env=clean_env(), capture_output=True, timeout=test_timeout, check=False)  # noqa: S603
+        tests = subprocess.run([python, "-m", "unittest", "discover", "-s", "scripts/tests", "-p", "test_lockkeeper*.py"], cwd=tree, env=clean_env(), capture_output=True, timeout=test_timeout, check=False, creationflags=NO_WINDOW)  # noqa: S603
         if tests.returncode != 0:
             return False, "the new version fails its own tests"
         port = free_port()
         env = clean_env({"LOCKKEEPER_STATE_DIR": str(work / "state"), "LOCKKEEPER_CREW_FILE": "", "LOCKKEEPER_CREW_URL": "", "LOCKKEEPER_PEER_URL": ""})
-        server = subprocess.Popen([python, str(tree / "scripts" / "lockkeeper" / "server.py"), "--host", "127.0.0.1", "--port", str(port), "--selftest-interval", "86400"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
+        server = subprocess.Popen([python, str(tree / "scripts" / "lockkeeper" / "server.py"), "--host", "127.0.0.1", "--port", str(port), "--selftest-interval", "86400"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)  # noqa: S603
         try:
             up = wait_for_health(probe, "127.0.0.1", port, 20, sleep, 1.0)
             if not up:

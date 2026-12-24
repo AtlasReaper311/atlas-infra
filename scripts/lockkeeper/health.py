@@ -233,7 +233,7 @@ def read_repairs(directory: Path, limit: int = MAX_REPAIRS) -> list[dict[str, An
 
 def git_version(repo_root: Path) -> str | None:
     try:
-        out = subprocess.run(["git", "-C", str(repo_root), "rev-parse", "--short=10", "HEAD"], capture_output=True, text=True, timeout=5, check=False)  # noqa: S603,S607 fixed argv
+        out = subprocess.run(["git", "-C", str(repo_root), "rev-parse", "--short=10", "HEAD"], capture_output=True, text=True, timeout=5, check=False, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # noqa: S603,S607 fixed argv
     except (OSError, subprocess.SubprocessError):
         return None
     text = out.stdout.strip()

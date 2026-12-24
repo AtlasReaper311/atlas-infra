@@ -35,7 +35,7 @@ from typing import Any, Callable
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from lockkeeper.ops_common import (  # noqa: E402
-    Probe, append_repair, check_host, check_unit, load_json, ops_lock, probe_health, save_json, state_dir, utcnow, wait_for_health,
+    Probe, append_repair, check_host, check_unit, load_json, ops_lock, probe_health, save_json, state_dir, utcnow, wait_for_health, NO_WINDOW,
 )
 
 STATE_FILE = "watchdog-state.json"
@@ -45,7 +45,7 @@ Runner = Callable[[list[str]], int]
 
 def run_argv(argv: list[str]) -> int:
     """Run a fixed argument list, no shell. Output is discarded: it is never copied into a log."""
-    return subprocess.run(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60, check=False).returncode  # noqa: S603
+    return subprocess.run(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60, check=False, creationflags=NO_WINDOW).returncode  # noqa: S603
 
 
 class SystemdRestarter:
