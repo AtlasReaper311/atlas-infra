@@ -59,3 +59,15 @@ Busy days:
 GitHub budget: unauthenticated GitHub allows 60 core calls an hour. Without a token the page spends at most 36 per hour, checks people's changes before routine ones, and shows "Checks have not been looked at yet" for the rest. It never guesses green or red. With `LOCKKEEPER_GITHUB_TOKEN` it looks at everything every two minutes and sees private repositories.
 
 Try the scenarios without any server: open `index.html` with `#demoquiet`, `#demonormal`, `#demobusy`, `#demoempty`, `#demofog` or `#demostorm`. Example mode is labelled on screen.
+
+## GitHub token (optional, read only)
+
+Fine-grained tokens can read check results through the "Checks" permission.
+
+1. GitHub, profile photo, Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token.
+2. Name: `lockkeeper-read`. Resource owner: AtlasReaper311. Expiration: 90 days.
+3. Repository access: All repositories (so private and new repositories appear).
+4. Repository permissions, set to Read-only: Pull requests, Checks. Metadata (read) is added automatically. Leave everything else at No access.
+5. Generate token, then enter it on Core through a hidden prompt, never into a file in the repository or into chat.
+
+The search call needs no extra permission beyond access to the repositories. When the token expires or is revoked the page shows fog with the reason ("The GitHub token was rejected. It has probably expired or been revoked.") instead of guessing.

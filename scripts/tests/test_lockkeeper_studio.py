@@ -152,6 +152,31 @@ class CanalTests(unittest.TestCase):
         c = canal(fake_fetch(open_items=many, merged_items=[]))
         self.assertEqual(next(b for b in c["boats"] if b["number"] == 7)["checks"], "green")
 
+    def test_expired_token_is_fog_with_a_clear_reason(self) -> None:
+        import email.message
+
+        def fetch(url: str, headers: dict[str, str]):
+            if "api.github.com" in url:
+                raise urllib.error.HTTPError(url, 401, "Bad credentials", email.message.Message(), None)
+            raise urllib.error.URLError("down")
+
+        c = canal(fetch, env={spine.GITHUB_TOKEN_ENV: "tok"})
+        self.assertTrue(c["sources"]["pull_requests"].startswith("fog: The GitHub token was rejected"))
+        self.assertIn("expired", c["problems"][0]["text"])
+        self.assertEqual(c["boats"], [])
+
+    def test_rate_limit_has_its_own_reason(self) -> None:
+        import email.message
+
+        def fetch(url: str, headers: dict[str, str]):
+            if "api.github.com" in url:
+                h = email.message.Message()
+                h["x-ratelimit-remaining"] = "0"
+                raise urllib.error.HTTPError(url, 403, "limit", h, None)
+            raise urllib.error.URLError("down")
+
+        self.assertIn("hourly limit", canal(fetch)["problems"][0]["text"])
+
     def test_summarise_checks_unknown_without_runs(self) -> None:
         self.assertEqual(spine.summarise_checks(None, None), "unknown")
 

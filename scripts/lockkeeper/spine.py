@@ -156,9 +156,11 @@ def build_canal(fetch: Fetcher = http_json, env: dict[str, str] | None = None, n
     pulls = (reader or _reader(token)).read(fetch, DEFAULT_OWNER, moment)
     stamp = moment.isoformat(timespec="seconds")
     clock = stamp[11:16]
-    prs = "fog" if not pulls["ok"] else (
+    problem = pulls.get("problem")
+    prs = ("fog: " + problem if problem else "fog") if not pulls["ok"] else (
         f"ok, checks looked at for {pulls['looked_at']} of {pulls['total_open']} open"
         + ("" if token else ", public repositories only")
+        + (f". Note: {problem}" if problem else "")
     )
     return {
         "generated_at": stamp,
@@ -180,6 +182,7 @@ def build_canal(fetch: Fetcher = http_json, env: dict[str, str] | None = None, n
             "models": "ok (declared coverage only)" if coverage is not None else "fog",
             "pull_requests": prs,
         },
+        "problems": [{"source": "github", "text": problem}] if problem else [],
         "not_connected": [
             "Night Shift crew status (no engine repo or feed exists yet)",
             "Model eval run results (the eval harness is private and has no public feed; the page shows declared coverage only)",
