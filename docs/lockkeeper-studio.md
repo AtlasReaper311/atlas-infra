@@ -196,3 +196,7 @@ Run (Core, after review): `LOCKKEEPER_NOTES_ALLOW=<Mac ip>=Mac,<phone ip>=phone 
 "Replay last night" walks through the real events of the last 14 hours (events from the atlas-notify feed that are not routine housekeeping, and changes merged in that time), at most 12, in about 30 seconds, with the clock time of each. If none can be read it says it cannot tell whether anything happened. The sky follows London time (dawn 06 to 08, day 08 to 16, dusk 16 to 18, otherwise night), with a sun by day and the moon and stars at night. Christmas lights run along the roof from 1 December to 5 January and stop twinkling when reduced motion is set. `#phase-day`, `#phase-dusk` and `#xmas` or `#noxmas` in the address only exist for testing.
 
 The house page can show a "Leave a note" link: start the house server with `--notes-url http://<core tailscale ip>:8788/`. It is a plain link to the notes page. The house page sends nothing and stays GET only.
+
+### One-run test: does an outside start stay inside the project?
+
+`scripts/lockkeeper/windows/fire-routine-test.ps1` sends one start request with the fixed text "test 1" to a scheduled task's API trigger. It asks for the Fire URL and, with a hidden prompt, the task token. Nothing secret is saved: the token stays in memory for that run, is never printed, and no encryption is used, so it works over `ssh -t`. A marker file is written before sending and the script refuses a second start until `-Forget` deletes it. It is not part of the house and nothing schedules it.
