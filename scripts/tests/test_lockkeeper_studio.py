@@ -380,10 +380,11 @@ class CrewAndPageTests(unittest.TestCase):
             self.assertTrue(spine.crew_state({spine.CREW_FILE_ENV: str(path)}, self.NOW)["available"])
             path.write_text("{broken", encoding="utf-8")
             self.assertEqual(spine.crew_state({spine.CREW_FILE_ENV: str(path)}, self.NOW)["reason"], "unreadable")
-        core = {"available": True, "written_at": self.NOW.isoformat(), "sessions": [{"state": "idle", "repo": "ramone-voice"}], "jobs": {"total": 3, "running": [], "failed": []}, "reporter": {"state": "idle"}}
+        core = {"available": True, "written_at": self.NOW.isoformat(), "sessions": [{"state": "idle", "repo": "ramone-voice"}], "jobs": {"total": 3, "running": [], "failed": []}, "reporter": {"state": "idle"}, "ramone": {"running": True, "gaming": False}}
         got = spine.crew_state({spine.CREW_URL_ENV: "http://100.1.2.3:8787"}, self.NOW, fetch=lambda url, h: core)
         self.assertTrue(got["available"])
         self.assertEqual(got["sessions"][0]["repo"], "ramone-voice")
+        self.assertEqual(got["ramone"], {"running": True, "state": "unknown", "gaming": False})
 
         def down(url: str, headers: dict) -> dict:
             raise urllib.error.URLError("unreachable")

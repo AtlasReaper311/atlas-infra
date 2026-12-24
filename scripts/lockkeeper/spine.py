@@ -210,7 +210,7 @@ def crew_state(env: dict[str, str], now: datetime.datetime, fetch: Fetcher | Non
         if data.get("available") is not True:
             return {"available": False, "reason": data.get("reason") if data.get("reason") in {"no_file", "stale", "unreadable", "not_configured"} else "stale"}
         # Core already validated it; run it through the same shrinking, using a payload shape it understands.
-        return crew_from_payload({"schema": 1, "written_at": data.get("written_at"), "sessions": data.get("sessions"), "jobs": data.get("jobs"), "reporter": data.get("reporter")}, now)
+        return crew_from_payload({"schema": 1, "written_at": data.get("written_at"), "sessions": data.get("sessions"), "jobs": data.get("jobs"), "reporter": data.get("reporter"), "ramone": data.get("ramone")}, now)
     return {"available": False, "reason": "not_configured"}
 
 
