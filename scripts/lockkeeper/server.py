@@ -32,7 +32,14 @@ SECURITY_HEADERS = {
 }
 
 
-def make_handler(provider: Callable[[], dict[str, Any]]) -> type[BaseHTTPRequestHandler]:
+def notes_link(notes_url: str) -> str:
+    """A plain link to the separate notes page. Only plain http or https addresses are accepted."""
+    if not notes_url.startswith(("http://", "https://")) or any(c in notes_url for c in "\"'<>\\ "):
+        return ""
+    return f'<a id="notes-link" href="{notes_url}" style="color:#f2c14e;font-weight:600;text-decoration:none">Leave a note</a>'
+
+
+def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "") -> type[BaseHTTPRequestHandler]:
     cache: dict[str, Any] = {"at": 0.0, "body": None}
 
     class Handler(BaseHTTPRequestHandler):
@@ -50,7 +57,8 @@ def make_handler(provider: Callable[[], dict[str, Any]]) -> type[BaseHTTPRequest
         def do_GET(self) -> None:  # noqa: N802
             path = self.path.split("?", 1)[0]
             if path in {"/", "/index.html"}:
-                self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
+                page = (STATIC / "index.html").read_text(encoding="utf-8").replace("<!--NOTES-LINK-->", notes_link(notes_url))
+                self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
             elif path == "/canal":
                 self._send(200, (STATIC / "canal.html").read_bytes(), "text/html; charset=utf-8")
             elif path == "/api/crew":
@@ -80,11 +88,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--allow-any-interface", action="store_true")
+    parser.add_argument("--notes-url", default="", help="address of the separate notes page, shown as a Leave a note link")
     args = parser.parse_args(argv)
     if args.host in {"0.0.0.0", "::"} and not args.allow_any_interface:
         print("refusing to bind every interface; use the Tailscale address", file=sys.stderr)
         return 2
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(build_canal))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(build_canal, args.notes_url))
     print(f"lockkeeper studio view on http://{args.host}:{args.port} (read only)")
     try:
         server.serve_forever()
