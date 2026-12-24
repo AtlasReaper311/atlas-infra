@@ -568,3 +568,20 @@ class NotesLetterTests(unittest.TestCase):
         self.assertEqual(art.count("requestAnimationFrame("), 2)
         self.assertNotIn("setInterval", art)
         self.assertNotIn("Math.random", art)
+
+    def test_new_rigs_load_in_order_and_follow_the_alarm_lamp_only(self) -> None:
+        import re
+
+        static = Path(server.__file__).parent / "static"
+        order = re.findall(r'src="static/js/([a-z]+)\.js"', (static / "index.html").read_text(encoding="utf-8"))
+        rigs = ["crew", "ramone", "cast", "room", "art", "scene"]
+        self.assertEqual([n for n in order if n in rigs], rigs)
+        for name in ("ramone", "cast", "room"):
+            js = (static / "js" / f"{name}.js").read_text(encoding="utf-8")
+            for banned in ("requestAnimationFrame", "setInterval", "setTimeout", "fetch(", "innerHTML ="):
+                self.assertNotIn(banned, js, name)
+            # elapsed time multiplied by a changing speed made the scarf thrash
+            self.assertIsNone(re.search(r"\.time \* \([^()]*\bc\.", js), name)
+        art = (static / "js" / "art.js").read_text(encoding="utf-8")
+        self.assertIn('alarm==="fog"?"unknown":alarm==="all quiet"?"ok":"alert"', art)
+        self.assertRegex((static / "house.css").read_text(encoding="utf-8"), r"prefers-reduced-motion:reduce\)\{[^@]*\.rain[,{]")
