@@ -12,7 +12,7 @@ function todayFacts(){
  return{sh,rt,own,first:ats[0]||"",last:ats[ats.length-1]||"",failed:crates.filter(c=>c.stage==="failed"),yours:crates.filter(c=>c.stage==="yours"),drawerBlind:((MD||{}).drawer||{}).state==="fog",drawer:(((MD||{}).drawer||{}).entries||[])};}
 function trophies(f){
  if(!f)return[];const t=[];
- if(f.sh.length>=10)t.push(["Busy dock","10 or more changes merged in the last day: "+f.sh.length+"."]);
+ if(f.sh.length>=10)t.push(["Busy boat","10 or more changes merged in the last day: "+f.sh.length+"."]);
  if(f.rt.length>=5)t.push(["Update day","5 or more routine updates merged in the last day: "+f.rt.length+"."]);
  if(!f.failed.length&&!f.drawerBlind&&!f.drawer.length)t.push(["Clean sheet","No failed checks and nothing in the failed-jobs drawer right now."]);
  if(!f.yours.length)t.push(["Tidy desk","Nothing is waiting for Atlas right now."]);

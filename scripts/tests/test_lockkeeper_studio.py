@@ -449,8 +449,8 @@ class CrewAndPageTests(unittest.TestCase):
 
     def test_tv_mode_is_off_by_default_light_and_reduced_motion_safe(self) -> None:
         tv = (Path(server.__file__).parent / "static" / "js" / "tv.js").read_text(encoding="utf-8")
-        self.assertIn("if(!reduce)TV.raf=requestAnimationFrame", tv)  # no camera with reduced motion
-        self.assertIn("t-TV.last<66", tv)  # frame limit
+        self.assertIn("if(!reduce&&!STILL)TV.timer=setTimeout(tvNext", tv)  # no camera with reduced motion
+        self.assertNotIn("requestAnimationFrame", tv)  # the camera is a CSS move, not a redraw loop
         self.assertIn("setInterval(tvShift,60000)", tv)  # burn-in shift
         self.assertNotIn("fetch(", tv)  # no polling of its own
         self.assertNotIn("setInterval(live", tv)
@@ -563,7 +563,7 @@ class NotesLetterTests(unittest.TestCase):
         for fn in ("liveMount", "liveHandover"):
             self.assertIn("function " + fn, art)
             self.assertIn(fn, scene)
-        self.assertIn("!reduce&&!STILL&&LOOK===\"mix\"", art)
+        self.assertIn("function liveOn(){return !reduce&&!STILL&&", art)
         self.assertIn("document.hidden", art)
         self.assertEqual(art.count("requestAnimationFrame("), 2)
         self.assertNotIn("setInterval", art)
@@ -574,9 +574,9 @@ class NotesLetterTests(unittest.TestCase):
 
         static = Path(server.__file__).parent / "static"
         order = re.findall(r'src="static/js/([a-z]+)\.js"', (static / "index.html").read_text(encoding="utf-8"))
-        rigs = ["crew", "ramone", "cast", "room", "art", "scene"]
+        rigs = ["crew", "ramone", "cast", "posters", "house", "weather", "art", "scene"]
         self.assertEqual([n for n in order if n in rigs], rigs)
-        for name in ("ramone", "cast", "room"):
+        for name in ("ramone", "cast", "posters", "house"):
             js = (static / "js" / f"{name}.js").read_text(encoding="utf-8")
             for banned in ("requestAnimationFrame", "setInterval", "setTimeout", "fetch(", "innerHTML ="):
                 self.assertNotIn(banned, js, name)
@@ -584,3 +584,18 @@ class NotesLetterTests(unittest.TestCase):
             self.assertIsNone(re.search(r"\.time \* \([^()]*\bc\.", js), name)
         art = (static / "js" / "art.js").read_text(encoding="utf-8")
         self.assertIn('alarm==="fog"?"unknown":alarm==="all quiet"?"ok":"alert"', art)
+
+    def test_weather_claims_nothing_without_a_fresh_reading_and_never_a_place(self) -> None:
+        js = Path(server.__file__).parent / "static" / "js"
+        sky = (js / "sky.js").read_text(encoding="utf-8")
+        self.assertIn('w&&w.stale===false&&w.condition!=="unknown"?wxKind(w.code):null', sky)
+        self.assertIn('if(!kind)return{known:false,kind:"clear"', sky)
+        for name in ("sky", "weather", "house", "scene"):
+            text = (js / f"{name}.js").read_text(encoding="utf-8")
+            for banned in ("geolocation", "latitude", "longitude", "http://", "https://"):
+                self.assertNotIn(banned, text, name)
+        self.assertEqual(sky.count("fetch("), 1)
+        self.assertIn('fetch("api/weather")', sky)
+        weather = (js / "weather.js").read_text(encoding="utf-8")
+        self.assertIn("if(FX.raf||reduce||STILL||document.hidden||!FX.g)return", weather)
+        self.assertIn('g.clip(FX.out,"evenodd")', weather)  # weather stays out of the rooms and Ramone's corner

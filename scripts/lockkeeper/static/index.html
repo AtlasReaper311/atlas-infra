@@ -3,21 +3,24 @@
 <title>Lockkeeper</title>
 <link rel="stylesheet" href="static/house.css">
 </head><body>
-<div class="hud"><div><h1 id="head">Looking at the house...</h1><p id="sub"></p><p id="stale" role="status"></p></div><div class="ctl"><span class="tag" id="tag" style="display:none">EXAMPLE DATA, not live</span><div class="row2" id="demo"></div><div class="row2" id="pills"></div><!--NOTES-LINK--></div></div>
+<div class="hud"><div><h1 id="head">Looking at the house...</h1><p id="sub"></p><p id="wx"></p><p id="stale" role="status"></p><div class="lamp unknown" id="lamp" role="status"><i></i><span></span></div></div><div class="ctl"><span class="tag" id="tag" style="display:none">EXAMPLE DATA, not live</span><div class="row2" id="demo"></div><div class="row2" id="pills"></div><!--NOTES-LINK--></div></div>
 <div class="next none" id="next" role="status"><em>Do this next</em><b></b><span></span><small></small><button class="pill" hidden>Show me</button></div>
-<div class="lamp unknown" id="lamp" role="status"><i></i><span></span></div>
-<div id="stage"><svg id="c" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A cut-away night lock house with rooms for each job"></svg></div>
+<nav id="parts" aria-label="Parts of the house"></nav>
+<div id="stage"><div id="world"><svg id="sky" class="layer" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><svg id="moon" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><div id="clouds" class="layer" aria-hidden="true"></div><svg id="back" class="layer" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><canvas id="fx" class="layer" aria-hidden="true"></canvas><svg id="c" class="layer" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="The lock house by the water, cut open so every room can be seen. Rooms, crew and crates can be opened."></svg><div id="snaps" aria-hidden="true"></div></div></div>
 <div id="replay" role="status" aria-live="polite"><time id="rt"></time><span id="rx"></span><div class="bar"><i id="rb"></i></div></div>
 <div class="card" id="card"><h4 id="ct"></h4><div id="cb"></div></div>
 <div class="sheet" id="sheet" role="dialog" aria-live="polite"><h3 id="st"></h3><div class="job" id="sj"></div><div id="sb"></div><button class="close" id="sx">Close</button></div>
 <script src="static/js/core.js"></script>
 <script src="static/js/data.js"></script>
+<script src="static/js/sky.js"></script>
 <script src="static/js/layout.js"></script>
 <script src="static/js/characters.js"></script>
 <script src="static/js/crew.js"></script>
 <script src="static/js/ramone.js"></script>
 <script src="static/js/cast.js"></script>
-<script src="static/js/room.js"></script>
+<script src="static/js/posters.js"></script>
+<script src="static/js/house.js"></script>
+<script src="static/js/weather.js"></script>
 <script src="static/js/art.js"></script>
 <script src="static/js/scene.js"></script>
 <script src="static/js/words.js"></script>

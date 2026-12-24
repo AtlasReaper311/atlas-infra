@@ -169,18 +169,67 @@ test("Ramone and the lamp follow the alarm when only the alarm changes, live and
     await page.waitForTimeout(2500);
     const look = () => page.evaluate(() => {
       const w = WK.find((x) => x.c.kind === "ramone");
-      return { room: w.room, lamp: cornerLamp, rig: w.live ? w.live.state : null, drawing: w.inner.innerHTML.length, bad: /NaN|undefined/.test(svg.innerHTML), shift: (w.inner.innerHTML.match(/translate\((-?\d+)/) || [])[1] };
+      return { room: w.room, lamp: cornerLamp, rig: w.live ? w.live.state : null, drawing: w.inner.innerHTML.length, bad: /NaN|undefined/.test(svg.innerHTML), shift: Math.round(w.px) };
     });
     const quiet = await look();
     kind = "storm";
     await page.evaluate(() => live());
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(3200); // he walks across his room first
     const lit = await look();
     assert.deepEqual([quiet.room, quiet.lamp, lit.lamp], ["ramone", "ok", "alert"], reducedMotion);
-    if (reducedMotion === "reduce") assert.deepEqual([quiet.rig, quiet.shift, lit.shift], [null, "-8", "-22"]);
-    else assert.deepEqual([quiet.rig, lit.rig], ["sit", "break"]);
+    if (reducedMotion === "reduce") assert.deepEqual([quiet.rig, quiet.shift, lit.shift], [null, 1586, 1723]);
+    else assert.deepEqual([quiet.rig, lit.rig], ["rest", "break"]);
     assert.equal(quiet.bad || lit.bad, false);
     assert.deepEqual(errors, []);
     await ctx.close();
   }
+});
+
+const reading = (over) => ({ condition: "rain", code: 63, is_day: false, temperature_c: 8.4, feels_like_c: 6, wind_kmh: 14, wind_gust_kmh: 22, humidity_pct: 90, rain_mm_last_hour: 2, sunrise: "08:46", sunset: "15:37", read_at: "23:05", age_min: 3, stale: false, state: "ok", ...over });
+
+test("weather: a fresh reading is drawn and worded, a stale, unknown or missing one is a plain clear sky", async () => {
+  for (const [body, kind, words] of [
+    [reading({}), "rain", /Outside: rain, 8°C, read 3 min ago/],
+    [reading({ condition: "snow", code: 73 }), "snow", /Outside: snow/],
+    [reading({ stale: true }), "clear", null],
+    [reading({ condition: "unknown", code: null }), "clear", null],
+    [null, "clear", null],
+  ]) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.route("**/api/**", (r) => {
+      const url = r.request().url();
+      const j = url.includes("/api/weather") ? body : url.includes("/api/canal") ? model() : null;
+      return r.fulfill(j ? { status: 200, contentType: "application/json", body: JSON.stringify(j) } : { status: 404, body: "{}" });
+    });
+    await page.goto(BASE + "/", { waitUntil: "networkidle" });
+    await page.waitForTimeout(600);
+    const got = await page.evaluate(() => ({ wx: ENV.wx, line: document.querySelector("#wx").textContent, drops: FX.drops.length }));
+    assert.equal(got.wx, kind);
+    assert.match(got.line, /^The moon is /);
+    if (words) assert.match(got.line, words); else assert.doesNotMatch(got.line, /Outside/);
+    assert.equal(got.drops > 0, kind !== "clear");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
+test("moon: known dates give the right phase, and a phone always has it on screen", async () => {
+  const { page, ctx, errors } = await open({ width: 390, height: 844 });
+  const at = await page.evaluate(() => ["2024-04-08T18:21:00Z", "2026-08-12T17:37:00Z", "2026-12-24T01:28:00Z"].map((d) => moonAt(Date.parse(d)).lit));
+  assert.ok(at[0] < 0.01 && at[1] < 0.01 && at[2] > 0.99, JSON.stringify(at));
+  for (let i = 0; i < 5; i++) {
+    const seen = await page.evaluate(async (n) => {
+      const st = document.querySelector("#stage");
+      st.scrollTo({ left: (PARTS[n][1] - VIEW.x) * UNIT - st.clientWidth / 2, behavior: "instant" });
+      await new Promise((r) => setTimeout(r, 250));
+      const m = document.querySelector("#moon").getBoundingClientRect(), s = st.getBoundingClientRect(), x = m.left + m.width / 2;
+      return x > s.left && x < s.right;
+    }, i);
+    assert.ok(seen, "part " + i);
+  }
+  assert.deepEqual(errors, []);
+  await ctx.close();
 });

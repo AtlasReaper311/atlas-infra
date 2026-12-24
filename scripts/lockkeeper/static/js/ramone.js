@@ -91,6 +91,8 @@
           pn: 0, pf: 0, hnx: 20, hny: -32 + 0.3 * br, hfx: 23, hfy: -32.6 + 0.3 * br, fnx: 6, ffx: 14, watch: z ? 0.25 : 0.95, held: 1, bend: 1 });
         return p;
       }
+      case 'rest': // at ease in his own armchair: sat back, legs out towards the fire, watch loose in his hand
+        return pose({ px: -16, py: -28, lean: -0.1 + 0.012 * br, sk: 0.3, hd: 0.05 + 0.03 * sin(t * 0.33), look: 0.5 + 0.35 * sin(t * 0.3), lid: 0.4, eye: 0.8, pn: 0, pf: 0, hnx: 3, hny: -37 + 0.4 * br, hfx: 13, hfy: -34.5 + 0.2 * br, fnx: 12, ffx: 22, ffa: -0.12, watch: 0.8, held: 1, bend: 1, mouth: 0.8 });
       case 'work': { // busy: the watch is open in his palm and he reads its light
         p = pose({ lean: 0.03 + 0.01 * br, hd: 0.17 + 0.02 * sin(t * 0.8), look: 0.55, lid: 0.42, eye: 1, watch: 1.15 + 0.15 * sin(t * 2.6), held: 1, pn: 0, hnx: 17, hny: -60 + 0.6 * br });
         return pockets(p);
@@ -274,7 +276,7 @@
     c.shadow.setAttribute('cx', n(c.x + c.facing * p.px * c.scale + (0))); c.shadow.setAttribute('cy', n(c.y + 1)); c.shadow.setAttribute('rx', n(20 * c.scale)); c.shadow.setAttribute('ry', n(3.8 * c.scale));
   }
 
-  var STATES = ['idle', 'walk', 'sit', 'type', 'carry', 'sleep', 'celebrate', 'hand', 'work', 'break', 'off'];
+  var STATES = ['idle', 'walk', 'sit', 'type', 'carry', 'sleep', 'celebrate', 'hand', 'work', 'break', 'off', 'rest'];
   function create(kind, o) {
     o = o || {};
     var c = { kind: 'ramone', label: 'Ramone', role: 'assistant', el: mk('g', { 'class': 'crew crew-ramone' }), scale: o.scale || 1, x: 0, y: 0, facing: 1, faceX: 1, state: 'idle', since: 0, once: !!o.once, moving: 0, mv: 0, phase: 0, flow: 0, wave: Math.random() * 6, age: 9, off: null, time: Math.random() * 20, blink: 3, blinkT: 0, P: null, D: { torso: 33, headR: 13, thigh: THIGH, shin: SHIN }, cfg: { hat: 'none' }, ph: 47 };
