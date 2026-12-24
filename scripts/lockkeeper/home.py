@@ -48,7 +48,7 @@ def occasion(env: dict[str, str], now: datetime.datetime) -> str | None:
 
 
 def unknown(now: datetime.datetime, occ: str | None = None) -> dict[str, Any]:
-    return {"schema": 1, "read_at": None, "age_min": None, "stale": True, "at_home": None, "gaming": None, "lights": {}, "music": None, "ramone_mood": None, "occasion": occ}
+    return {"schema": 1, "read_at": None, "age_min": None, "stale": True, "at_home": None, "gaming": None, "lights": {}, "music": None, "ramone_mood": None, "ramone_activity": None, "occasion": occ}
 
 
 def pc_gaming(env: dict[str, str], now: datetime.datetime) -> bool | None:
@@ -69,6 +69,51 @@ def pc_gaming(env: dict[str, str], now: datetime.datetime) -> bool | None:
     return raw["mode"] == "gaming"
 
 
+ACTIVITIES = {"rest": "resting", "listening": "listening", "thinking": "thinking", "speaking": "speaking", "tool": "using a tool", "waiting": "waiting"}
+FEELING_FRESH_HOURS = 6
+
+
+def _read_json(path: str) -> dict[str, Any] | None:
+    if not path:
+        return None
+    try:
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return raw if isinstance(raw, dict) else None
+
+
+def ramone_activity(env: dict[str, str], now: datetime.datetime) -> str | None:
+    """One word for what Ramone is doing right now, from the presence file his app already reads.
+
+    Only the word leaves: the surface and any tool name in that file are dropped. Old or unknown means None.
+    """
+    raw = _read_json(env.get("LOCKKEEPER_PRESENCE_FILE", ""))
+    if raw is None:
+        return None
+    try:
+        at, ttl = float(raw["at"]), float(raw.get("ttl", 10))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not 0 <= now.timestamp() - at <= max(ttl, 1.0) + 30:
+        return None
+    word = raw.get("mood")
+    return ACTIVITIES.get(word) if isinstance(word, str) else None
+
+
+def ramone_mood(env: dict[str, str], now: datetime.datetime) -> str | None:
+    """The word Ramone chose for how he feels, only while it is fresh. Only the word is read, never a reason."""
+    raw = _read_json(env.get("LOCKKEEPER_FEELING_FILE", ""))
+    if raw is None:
+        return None
+    try:
+        age = now.timestamp() - float(raw["at"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    word = raw.get("word")
+    return word if 0 <= age <= FEELING_FRESH_HOURS * 3600 and word in MOODS else None
+
+
 def either(first: bool | None, second: bool | None) -> bool | None:
     """True if either says so, False if neither says so and one is known, otherwise unknown."""
     if first is True or second is True:
@@ -79,6 +124,8 @@ def either(first: bool | None, second: bool | None) -> bool | None:
 def build(env: dict[str, str], now: datetime.datetime) -> dict[str, Any]:
     out = _build_from_home_file(env, now)
     out["gaming"] = either(out.get("gaming"), pc_gaming(env, now))
+    out["ramone_mood"] = ramone_mood(env, now)
+    out["ramone_activity"] = ramone_activity(env, now)
     return out
 
 
@@ -104,7 +151,6 @@ def _build_from_home_file(env: dict[str, str], now: datetime.datetime) -> dict[s
         music = {"playing": music_raw["playing"]}
         if music["playing"]:
             music.update({"title": clean_text(music_raw.get("title")), "artist": clean_text(music_raw.get("artist"))})
-    mood = raw.get("ramone_mood")
     return {
         "schema": 1,
         "read_at": written.astimezone().strftime("%H:%M"),
@@ -114,6 +160,7 @@ def _build_from_home_file(env: dict[str, str], now: datetime.datetime) -> dict[s
         "gaming": _flag(raw.get("gaming")),
         "lights": lights,
         "music": music,
-        "ramone_mood": mood if mood in MOODS else None,
+        "ramone_mood": None,
+        "ramone_activity": None,
         "occasion": occ,
     }

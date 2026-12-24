@@ -36,7 +36,6 @@ FULL = {
     "at_home": True, "gaming": False,
     "lights": {"main": {"on": True, "level": 80}, "floor": {"on": False, "level": 0}, "tv": {"on": True, "level": 140}},
     "music": {"playing": True, "title": "A" * 200, "artist": "Band\x00\nName"},
-    "ramone_mood": "calm",
 }
 
 
@@ -48,7 +47,7 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(out["lights"], {"main": {"on": True, "level": 80}, "floor": {"on": False}, "tv": {"on": True, "level": 100}})
         self.assertEqual(len(out["music"]["title"]), 80)
         self.assertEqual(out["music"]["artist"], "Band  Name")
-        self.assertEqual((out["ramone_mood"], out["occasion"]), ("calm", None))
+        self.assertEqual((out["ramone_mood"], out["ramone_activity"], out["occasion"]), (None, None, None))
 
     def test_missing_unreadable_and_not_configured_are_all_unknown(self) -> None:
         for env in ({}, {"LOCKKEEPER_HOME_FILE": "/nope/missing.json"}):
@@ -106,6 +105,41 @@ class GamingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for env in ({"LOCKKEEPER_SENSE_FILE": self.sense(tmp, "gaming", age_seconds=900)}, {"LOCKKEEPER_SENSE_FILE": self.sense(tmp, 5)}, {"LOCKKEEPER_SENSE_FILE": "/nope.json"}):
                 self.assertIsNone(home.build(env, NOW)["gaming"])
+
+
+class RamoneStateTests(unittest.TestCase):
+    def file(self, tmp: str, name: str, payload: dict) -> str:
+        path = Path(tmp) / name
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return str(path)
+
+    def test_activity_is_one_word_and_drops_surface_and_tool(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {"LOCKKEEPER_PRESENCE_FILE": self.file(tmp, "p.json", {"mood": "tool", "surface": "discord", "tool": "send_email", "at": NOW.timestamp() - 3, "ttl": 6})}
+            out = home.build(env, NOW)
+        self.assertEqual(out["ramone_activity"], "using a tool")
+        self.assertNotIn("discord", json.dumps(out))
+        self.assertNotIn("send_email", json.dumps(out))
+
+    def test_old_or_odd_activity_is_unknown(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            old = {"LOCKKEEPER_PRESENCE_FILE": self.file(tmp, "a.json", {"mood": "speaking", "at": NOW.timestamp() - 600, "ttl": 6})}
+            odd = {"LOCKKEEPER_PRESENCE_FILE": self.file(tmp, "b.json", {"mood": "warning", "at": NOW.timestamp(), "ttl": 6})}
+            self.assertIsNone(home.build(old, NOW)["ramone_activity"])
+            self.assertIsNone(home.build(odd, NOW)["ramone_activity"])
+            self.assertIsNone(home.build({}, NOW)["ramone_activity"])
+
+    def test_mood_is_the_word_ramone_chose_while_fresh(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fresh = {"LOCKKEEPER_FEELING_FILE": self.file(tmp, "f.json", {"word": "thoughtful", "at": NOW.timestamp() - 3600, "why": "never read"})}
+            stale = {"LOCKKEEPER_FEELING_FILE": self.file(tmp, "g.json", {"word": "happy", "at": NOW.timestamp() - 7 * 3600})}
+            bad = {"LOCKKEEPER_FEELING_FILE": self.file(tmp, "h.json", {"word": "furious", "at": NOW.timestamp()})}
+            out = home.build(fresh, NOW)
+            self.assertEqual(out["ramone_mood"], "thoughtful")
+            self.assertNotIn("never read", json.dumps(out))
+            self.assertIsNone(home.build(stale, NOW)["ramone_mood"])
+            self.assertIsNone(home.build(bad, NOW)["ramone_mood"])
+            self.assertIsNone(home.build({}, NOW)["ramone_mood"])
 
 
 class ExportScriptTests(unittest.TestCase):
