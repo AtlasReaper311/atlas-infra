@@ -50,7 +50,7 @@ def main(argv):
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(OUT))
     with os.fdopen(fd, "w") as handle:
         json.dump(clean(raw), handle)
-    os.chmod(tmp, 0o644)
+    os.chmod(tmp, 0o640)  # the owner and its group (the house) can read it, nobody else
     os.replace(tmp, OUT)
     return 0
 

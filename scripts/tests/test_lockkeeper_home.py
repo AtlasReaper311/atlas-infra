@@ -141,7 +141,7 @@ class TemplateTests(unittest.TestCase):
 
         pkg = yaml.safe_load((HA_DIR / "lockkeeper_home_export.yaml").read_text(encoding="utf-8"))
         template = pkg["automation"][0]["action"][0]["data"]["payload"]
-        env = jinja2.Environment()
+        env = jinja2.Environment(autoescape=True)  # the output is base64, which autoescape leaves alone
         env.filters["to_json"] = lambda v: json.dumps(v)
         env.filters["base64_encode"] = lambda v: base64.b64encode(v.encode()).decode()
         env.globals["none"] = None
