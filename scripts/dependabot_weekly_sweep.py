@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Sort the estate's open Dependabot work into the ADR-0020 groups. Read only.
 
+Private repositories are included with --include-private. Open code scanning and
+secret scanning alerts are counted per repository (counts only, never contents).
+
 Groups:
   eligible   minor or patch update, every check green, up to date with its base,
              and the repository has opted in to the narrow automatic path
@@ -19,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -178,7 +182,35 @@ def sweep_repository(client: Any, repository: str) -> dict[str, Any]:
                 "group": alert_group(alert),
             }
         )
+    result["code_scanning"] = open_alert_count(client, repository, "code-scanning", result["notes"])
+    result["leak_scan"] = open_alert_count(client, repository, "secret-scanning", result["notes"])
     return result
+
+
+def open_alert_count(client: Any, repository: str, kind: str, notes: list[str]) -> int | None:
+    """Count open code or secret scanning alerts. None means not enabled or not readable.
+
+    A repository that has the feature switched off answers 404 or 403 with a message.
+    That is recorded as a note and never counted as a clean result. Alert contents are
+    never read, only the count, so no secret value passes through this script.
+    """
+    try:
+        return len(client.paginate(f"/repos/{repository}/{kind}/alerts?state=open"))
+    except GitHubApiError as error:
+        notes.append(f"{kind} not readable: HTTP {error.status}")
+        return None
+
+
+def private_repositories(client: Any, owner: str | None = None) -> list[str]:
+    """List non-archived private repositories the token owns. Read only."""
+    repos = client.paginate("/user/repos?affiliation=owner&visibility=private&sort=full_name")
+    names = [
+        repo["full_name"]
+        for repo in repos
+        if repo.get("private") and not repo.get("archived") and not repo.get("fork")
+        and (owner is None or repo["full_name"].split("/")[0].lower() == owner.lower())
+    ]
+    return sorted(set(names))
 
 
 def repositories_from_registry(path: Path) -> list[str]:
@@ -191,8 +223,10 @@ def repositories_from_registry(path: Path) -> list[str]:
 
 
 def summarise(results: list[dict[str, Any]]) -> dict[str, int]:
-    totals = {"eligible": 0, "review": 0, "major": 0, "security": 0, "alert_dev": 0}
+    totals = {"eligible": 0, "review": 0, "major": 0, "security": 0, "alert_dev": 0, "code_scanning": 0, "leak_scan": 0}
     for result in results:
+        totals["code_scanning"] += result.get("code_scanning") or 0
+        totals["leak_scan"] += result.get("leak_scan") or 0
         for pull in result["pulls"]:
             totals[pull["group"]] += 1
         for alert in result["alerts"]:
@@ -210,15 +244,20 @@ def render_markdown(results: list[dict[str, Any]], generated_at: str) -> str:
         "| Group | Count |",
         "|---|---|",
     ]
-    for group in ("security", "major", "review", "eligible", "alert_dev"):
+    for group in ("security", "major", "review", "eligible", "alert_dev", "code_scanning", "leak_scan"):
         lines.append(f"| {group} | {totals[group]} |")
     for result in results:
         pulls, alerts, notes = result["pulls"], result["alerts"], result["notes"]
-        if not (pulls or alerts or notes):
+        scanning = (result.get("code_scanning") or 0) + (result.get("leak_scan") or 0)
+        if not (pulls or alerts or notes or scanning):
             continue
         lines += ["", f"## {result['repository']}"]
         for note in notes:
             lines.append(f"- NOTE: {note}")
+        if result.get("code_scanning"):
+            lines.append(f"- [security] {result['code_scanning']} open code scanning alert(s)")
+        if result.get("leak_scan"):
+            lines.append(f"- [security] {result['leak_scan']} open secret scanning alert(s)")
         for pull in sorted(pulls, key=lambda p: p["group"]):
             lines.append(f"- [{pull['group']}] #{pull['number']} {pull['title']} ({pull['reason']})")
         for alert in sorted(alerts, key=lambda a: SEVERITY_ORDER.get(a["severity"], 9)):
@@ -227,18 +266,29 @@ def render_markdown(results: list[dict[str, Any]], generated_at: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def drawer_label(result: dict[str, Any]) -> tuple[str, str]:
+    """Return the repo name and a ref prefix for the drawer.
+
+    The drawer feeds a public status page, so a private repository is reported as
+    "private-repo" with a short stable hash. The real name stays in the local report.
+    """
+    if result.get("private"):
+        return "private-repo", hashlib.sha256(result["repository"].encode("utf-8")).hexdigest()[:8] + "-"
+    return result["repository"], ""
+
+
 def drawer_reports(results: list[dict[str, Any]]) -> list[dict[str, str]]:
     """One drawer report per item that needs a person. Eligible and dev-only items stay out."""
     reports: list[dict[str, str]] = []
     for result in results:
-        repo = result["repository"]
+        repo, prefix = drawer_label(result)
         for pull in result["pulls"]:
             if pull["group"] in {"review", "major"}:
                 reports.append(
                     {
                         "kind": "pr",
                         "repo": repo,
-                        "ref": f"pr-{pull['number']}",
+                        "ref": f"{prefix}pr-{pull['number']}",
                         "summary": f"Dependabot {pull['group']}: {pull['title']} ({pull['reason']})",
                         "cause_class": f"dependabot-{pull['group']}",
                     }
@@ -249,8 +299,19 @@ def drawer_reports(results: list[dict[str, Any]]) -> list[dict[str, str]]:
                     {
                         "kind": "other",
                         "repo": repo,
-                        "ref": f"alert-{alert['number']}",
+                        "ref": f"{prefix}alert-{alert['number']}",
                         "summary": f"Security alert: {alert['package']} {alert['severity']}, fixed in {alert['fixed_in']}",
+                        "cause_class": "dependabot-security",
+                    }
+                )
+        for kind, count in (("code", result.get("code_scanning")), ("leak", result.get("leak_scan"))):
+            if count:
+                reports.append(
+                    {
+                        "kind": "other",
+                        "repo": repo,
+                        "ref": f"{prefix}{kind}-scanning",
+                        "summary": f"{count} open {kind} scanning alert(s)",
                         "cause_class": "dependabot-security",
                     }
                 )
@@ -278,6 +339,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--registry", type=Path, default=DEFAULT_REGISTRY)
     parser.add_argument("--repo", action="append", default=[], help="owner/name; repeatable; overrides the registry")
+    parser.add_argument("--include-private", action="store_true", help="also sweep the token owner's non-archived private repositories")
+    parser.add_argument("--owner", help="with --include-private, only repositories owned by this login")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--post-drawer", action="store_true", help=f"report review, major and security items; needs {NOTIFY_TOKEN_ENV}")
     parser.add_argument("--drawer-url", default=DEFAULT_DRAWER_URL)
@@ -292,7 +355,15 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     repositories = args.repo or repositories_from_registry(args.registry)
     client = GitHubClient(token)
-    results = [sweep_repository(client, repository) for repository in repositories]
+    private: set[str] = set()
+    if args.include_private:
+        private = set(private_repositories(client, args.owner))
+        repositories = sorted(set(repositories) | private)
+    results = []
+    for repository in repositories:
+        result = sweep_repository(client, repository)
+        result["private"] = repository in private
+        results.append(result)
     generated_at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "sweep.json").write_text(
@@ -301,7 +372,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     markdown = render_markdown(results, generated_at)
     (args.output / "sweep.md").write_text(markdown, encoding="utf-8")
-    print(markdown)
+    totals = summarise(results)
+    print(f"Dependabot weekly sweep {generated_at}: {len(results)} repositories, recommend-only.")
+    for group, count in totals.items():
+        print(f"  {group}: {count}")
+    print(f"Full report with repository names: {args.output / 'sweep.md'}")
     if args.post_drawer:
         notify_token = os.environ.get(NOTIFY_TOKEN_ENV, "")
         if not notify_token:
