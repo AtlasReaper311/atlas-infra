@@ -149,3 +149,12 @@ To remove it: `Unregister-ScheduledTask -TaskName LockkeeperCrewReader -Confirm:
 Rules, all enforced in code and tested: post only when Atlas is needed or something is stuck; once per event (again only after it clears and returns); several new events become one grouped post; at most 5 posts a day; quiet 23:00 to 08:00 London time and while the Gaming Mode flag file exists (held events send afterwards if still true); unreadable sources are skipped, never reported as problems or as fine; text uses only counts, repo names and change numbers (no pull request titles); `@mentions` are switched off; never a text message.
 
 It is off unless `LOCKKEEPER_VOICE_ON=1` and `--post` are both set; otherwise it prints what it would post. The webhook address comes from `LOCKKEEPER_DISCORD_HOOK`, set in memory by the launcher after Core decrypts the saved file. This module never writes, logs or prints it. atlas-notify posts to other channels (one webhook per signal class), so this channel gets no duplicates of its posts.
+
+Core steps (PowerShell, after Atlas creates the webhook in the channel):
+
+1. `scripts\lockkeeper\windows\save-voice-webhook.ps1` (hidden prompt, saves `%LOCALAPPDATA%\lockkeeper\voice-hook.dpapi`, encrypted for that user on that PC).
+2. Dry run: `scripts\lockkeeper\windows\run-crew-voice.ps1` prints what would post and posts nothing.
+3. Labelled test post, once: `scripts\lockkeeper\windows\run-crew-voice.ps1 -Post -On` (posts only if there is a real event; use the coordinator's labelled test for a forced one).
+4. Schedule step 3 every 10 minutes only after Atlas has seen a good test.
+
+Gaming Mode: create `%LOCALAPPDATA%\lockkeeper\gaming-mode.flag` while gaming and delete it afterwards. To switch off: remove the scheduled task and delete `voice-hook.dpapi`.
