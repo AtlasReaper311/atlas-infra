@@ -286,3 +286,7 @@ Press **T**, use the "TV mode" pill, or open the page with `#tv`. It goes full s
 ## Health light and estate room
 
 The small lamp at the bottom left shows the house's own health from the `house` block inside `/api/canal` (green fine, amber "can't see something", red broken, grey "can't see"). A missing block shows grey, never green. The "Estate room" pill opens a sheet built from `/api/estate` (sites, services, PC, Forge, backups, each item with its state, age and source, plus the last repairs). It is fetched only when opened and a failed fetch says "I cannot see the estate". Backups show as "can't see" until a backup feed exists. The contract is `docs/lockkeeper/estate-health-contract.md`. This is a sheet, not a ninth room, so the 4 by 2 house stays as the art thread draws it.
+
+## Tap anyone and ask
+
+Tapping a crew member opens their sheet with a few plain question buttons (what are you doing, how do you know, can I trust what you show, plus role questions such as what is being tested, what updates are you carrying, which jobs are running). `js/ask.js` builds each answer from data the page already holds. It makes no requests, uses no model and invents nothing. When the data is unreadable the answer is "I can't see that right now. That is not the same as nothing happening."

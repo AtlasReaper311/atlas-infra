@@ -468,6 +468,17 @@ class CrewAndPageTests(unittest.TestCase):
         self.assertEqual(est.count('fetch("api/estate")'), 1)
 
 
+    def test_ask_answers_come_from_page_data_and_admit_blindness(self) -> None:
+        ask = (Path(server.__file__).parent / "static" / "js" / "ask.js").read_text(encoding="utf-8")
+        self.assertIn("I can't see that right now", ask)
+        for forbidden in ("fetch(", "XMLHttpRequest", "Math.random", "setInterval"):
+            self.assertNotIn(forbidden, ask)
+        sheets = (Path(server.__file__).parent / "static" / "js" / "sheets.js").read_text(encoding="utf-8")
+        self.assertIn("askBlock(c)", sheets)
+        for kind in ("sparks", "bumper", "coder", "tick", "quill", "ramone"):
+            self.assertIn(kind + ":[", ask)
+
+
 if __name__ == "__main__":
     unittest.main()
 
