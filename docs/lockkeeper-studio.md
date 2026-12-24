@@ -290,3 +290,7 @@ The small lamp at the bottom left shows the house's own health from the `house` 
 ## Tap anyone and ask
 
 Tapping a crew member opens their sheet with a few plain question buttons (what are you doing, how do you know, can I trust what you show, plus role questions such as what is being tested, what updates are you carrying, which jobs are running). `js/ask.js` builds each answer from data the page already holds. It makes no requests, uses no model and invents nothing. When the data is unreadable the answer is "I can't see that right now. That is not the same as nothing happening."
+
+## Today, trophies and fireworks
+
+The "Today" pill opens a sheet counted from what the house can see right now: merged in the last day (yours and routine), what is stuck, what waits for Atlas, and trophies. A trophy shows only while it is true and readable (Busy dock, Update day, Clean sheet, Tidy desk). When GitHub cannot be read the sheet says so and shows no count and no trophies. The page keeps nothing between visits, so "Memories" says it cannot remember past days. If the server ever offers `GET /api/days` (`{"days":[{"date","merged","failed"}]}`), the sheet lists up to 14 past days from it. Building that file means the server writes a small file, which needs its own yes from Atlas. A short firework burst (canvas, 2.4 s, off with reduced motion, never on example data) plays only when a change really moves to merged while the page is open.

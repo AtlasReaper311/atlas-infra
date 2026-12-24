@@ -479,6 +479,17 @@ class CrewAndPageTests(unittest.TestCase):
             self.assertIn(kind + ":[", ask)
 
 
+    def test_days_trophies_are_true_now_and_fireworks_need_a_real_merge(self) -> None:
+        days = (Path(server.__file__).parent / "static" / "js" / "days.js").read_text(encoding="utf-8")
+        self.assertIn("if(!f)return[]", days)  # blind: no trophies
+        self.assertIn("DAYS.shipped!==null&&n>DAYS.shipped", days)  # never on first load
+        self.assertIn('startsWith("#demo")', days)  # never from example data
+        self.assertIn("if(reduce)return", days)
+        self.assertIn("I will not make any up", days)
+        self.assertNotIn("localStorage", days)  # nothing kept between visits
+        self.assertEqual(days.count("fetch("), 1)  # only the optional /api/days
+
+
 if __name__ == "__main__":
     unittest.main()
 

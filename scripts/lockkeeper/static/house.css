@@ -87,3 +87,4 @@ body.tv::after{content:"";position:fixed;inset:0;background:#000;opacity:.12;poi
 .ask{padding:10px 0 4px}.ask small{color:var(--td);display:block;margin-bottom:6px}
 .askbar{display:flex;flex-wrap:wrap;gap:6px}.askout{margin-top:10px;min-height:1.5em;color:var(--t);line-height:1.5}
 .askout:empty{display:none}
+#fw{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:8;image-rendering:pixelated}
