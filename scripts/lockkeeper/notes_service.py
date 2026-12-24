@@ -17,7 +17,14 @@ Safety rules, all enforced here and tested:
 
 Environment:
   LOCKKEEPER_NOTES_FILE    default ./lockkeeper-notes.jsonl
-  LOCKKEEPER_NOTES_ALLOW   comma separated client addresses allowed (Atlas's Mac, phone, Core)
+  LOCKKEEPER_NOTES_ALLOW   comma separated devices allowed, each "address=label", for example
+                           100.64.0.5=Mac,100.64.0.6=phone. A bare address uses itself as the label.
+
+Who wrote a note: the service stamps every note itself with "Written by Atlas from <label>".
+The device is the peer address of the real TCP connection (never a header such as
+X-Forwarded-For) looked up in the allowlist. The body cannot set it. Only devices on the
+allowlist can write at all, so a later note from anything else (for example Ramone's own
+route) must use a different, separately approved path and carries its own stamp.
 """
 
 from __future__ import annotations
@@ -48,7 +55,7 @@ button{width:auto;cursor:pointer}.n{border:1px solid #ffffff22;border-radius:10p
 <script>
 const H={"Content-Type":"application/json","X-Lockkeeper-Note":"1"};
 async function load(){const r=await fetch("/notes?status=open");const d=await r.json();const L=document.getElementById("list");L.replaceChildren();
- for(const n of d.notes){const b=document.createElement("div");b.className="n";const t=document.createElement("div");t.textContent=n.repo+": "+n.text;const o=document.createElement("small");o.textContent=n.off_limits?"Off limits: "+n.off_limits:"";const k=document.createElement("button");k.textContent="Mark done";k.onclick=async()=>{await fetch("/notes/"+n.id+"/done",{method:"POST",headers:H,body:"{}"});load();};b.append(t,document.createElement("br"),o,document.createElement("br"),k);L.append(b);}
+ for(const n of d.notes){const b=document.createElement("div");b.className="n";const t=document.createElement("div");t.textContent=n.repo+": "+n.text;const o=document.createElement("small");o.textContent=(n.written_by||"")+(n.off_limits?". Off limits: "+n.off_limits:"");const k=document.createElement("button");k.textContent="Mark done";k.onclick=async()=>{await fetch("/notes/"+n.id+"/done",{method:"POST",headers:H,body:"{}"});load();};b.append(t,document.createElement("br"),o,document.createElement("br"),k);L.append(b);}
  if(!d.notes.length)L.textContent="None.";}
 document.getElementById("add").onclick=async()=>{const r=await fetch("/notes",{method:"POST",headers:H,body:JSON.stringify({repo:repo.value,text:text.value,off_limits:off.value})});const d=await r.json();msg.textContent=r.ok?"Left.":d.error;if(r.ok){text.value="";off.value="";load();}};
 load();
@@ -73,7 +80,7 @@ class Store:
         by_id: dict[str, dict[str, Any]] = {}
         for e in self._events():
             if e.get("event") == "created" and isinstance(e.get("id"), str):
-                by_id[e["id"]] = {"id": e["id"], "repo": e.get("repo", ""), "text": e.get("text", ""), "off_limits": e.get("off_limits", ""), "created_at": e.get("at"), "status": "open"}
+                by_id[e["id"]] = {"id": e["id"], "repo": e.get("repo", ""), "text": e.get("text", ""), "off_limits": e.get("off_limits", ""), "written_by": e.get("written_by", "unknown"), "created_at": e.get("at"), "status": "open"}
             elif e.get("event") == "done" and e.get("id") in by_id:
                 by_id[e["id"]]["status"] = "done"
                 by_id[e["id"]]["done_at"] = e.get("at")
@@ -83,7 +90,7 @@ class Store:
         with open(self.path, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(event) + "\n")
 
-    def add(self, repo: Any, text: Any, off: Any, now: datetime.datetime) -> tuple[dict[str, Any] | None, str | None]:
+    def add(self, repo: Any, text: Any, off: Any, now: datetime.datetime, written_by: str = "") -> tuple[dict[str, Any] | None, str | None]:
         repo, text, off = str(repo or "").strip(), str(text or "").strip(), str(off or "").strip()
         if not REPO.match(repo):
             return None, "The repo must be a plain name such as atlas-infra."
@@ -99,7 +106,7 @@ class Store:
             if sum(1 for n in notes if str(n.get("created_at", ""))[:10] == today) >= MAX_PER_DAY:
                 return None, "The daily limit of new notes is reached."
             note_id = uuid.uuid4().hex[:12]
-            self._append({"event": "created", "id": note_id, "repo": repo, "text": text, "off_limits": off, "at": now.isoformat(timespec="seconds")})
+            self._append({"event": "created", "id": note_id, "repo": repo, "text": text, "off_limits": off, "written_by": written_by, "at": now.isoformat(timespec="seconds")})
             return {"id": note_id}, None
 
     def done(self, note_id: str, now: datetime.datetime) -> bool:
@@ -110,7 +117,7 @@ class Store:
             return True
 
 
-def make_handler(store: Store, allow: set[str], own_host: Any):
+def make_handler(store: Store, allow: dict[str, str], own_host: Any):
     class Handler(BaseHandler):
         pass
 
@@ -120,7 +127,7 @@ def make_handler(store: Store, allow: set[str], own_host: Any):
 
 class BaseHandler(BaseHTTPRequestHandler):
     store: Store
-    allow: set[str]
+    allow: dict[str, str]
     own_host: Any
     server_version = "LockkeeperNotes"
 
@@ -191,7 +198,7 @@ class BaseHandler(BaseHTTPRequestHandler):
         now = datetime.datetime.now(datetime.timezone.utc)
         m = re.fullmatch(r"/notes/([0-9a-f]{12})/done", self.path)
         if self.path == "/notes":
-            note, err = self.store.add(data.get("repo"), data.get("text"), data.get("off_limits"), now)
+            note, err = self.store.add(data.get("repo"), data.get("text"), data.get("off_limits"), now, f"Written by Atlas from {self.allow[self.client_address[0]]}")
             self._json(200 if note else 400, note or {"error": err})
         elif m:
             ok = self.store.done(m.group(1), now)
@@ -210,7 +217,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.host in {"0.0.0.0", "::", ""}:
         print("refusing to bind every interface; use the Tailscale address", file=sys.stderr)
         return 2
-    allow = {a.strip() for a in os.environ.get("LOCKKEEPER_NOTES_ALLOW", "").split(",") if a.strip()}
+    allow: dict[str, str] = {}
+    for item in os.environ.get("LOCKKEEPER_NOTES_ALLOW", "").split(","):
+        addr, _, label = item.strip().partition("=")
+        if addr:
+            allow[addr] = label.strip() or addr
     if not allow:
         print("refusing to start with no allowed devices: set LOCKKEEPER_NOTES_ALLOW", file=sys.stderr)
         return 2

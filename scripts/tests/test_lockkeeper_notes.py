@@ -15,7 +15,7 @@ class NotesTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.path = os.path.join(self.tmp.name, "notes.jsonl")
-        self.allow = {"127.0.0.1"}
+        self.allow = {"127.0.0.1": "test Mac"}
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), None)
         self.host = f"127.0.0.1:{self.server.server_address[1]}"
         self.server.RequestHandlerClass = ns.make_handler(ns.Store(self.path), self.allow, lambda: {self.host})
@@ -49,6 +49,14 @@ class NotesTests(unittest.TestCase):
         self.assertEqual(self.call("GET", "/notes?status=open", headers={})[1]["notes"], [])
         self.assertEqual(self.call("POST", f"/notes/{made['id']}/done", {})[0], 404)
 
+    def test_notes_are_stamped_by_the_service_not_the_body(self):
+        self.add(written_by="Written by Ramone", source="ramone")
+        note = self.call("GET", "/notes", headers={})[1]["notes"][0]
+        self.assertEqual(note["written_by"], "Written by Atlas from test Mac")
+        h = dict(H, **{"X-Forwarded-For": "100.1.1.1"})
+        self.call("POST", "/notes", {"repo": "a", "text": "b"}, headers=h)
+        self.assertTrue(all(n["written_by"] == "Written by Atlas from test Mac" for n in self.call("GET", "/notes", headers={})[1]["notes"]))
+
     def test_no_edit_or_delete(self):
         made = self.add()[1]
         for m in ("PUT", "DELETE", "PATCH"):
@@ -58,7 +66,7 @@ class NotesTests(unittest.TestCase):
     def test_unknown_device_and_wrong_host_refused(self):
         self.allow.clear()
         self.assertEqual(self.call("GET", "/notes", headers={})[0], 403)
-        self.allow.add("127.0.0.1")
+        self.allow["127.0.0.1"] = "test Mac"
         self.assertEqual(self.call("GET", "/notes", headers={}, host="evil.example:80")[0], 403)
 
     def test_cross_site_and_plain_posts_refused(self):
