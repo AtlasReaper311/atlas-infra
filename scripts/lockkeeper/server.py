@@ -87,8 +87,9 @@ def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "") ->
             elif path == "/api/crew":
                 self._send(200, json.dumps(crew_state(os.environ, datetime.datetime.now(datetime.timezone.utc))).encode("utf-8"), "application/json")
             elif path.startswith("/static/") and path[len("/static/"):] in STATIC_FILES:
-                name = path[len("/static/"):]
-                self._send(200, (STATIC / name).read_bytes(), STATIC_FILES[name])
+                # Pick the whitelisted entry itself, so the request text never becomes part of a file path.
+                entry = next(n for n in STATIC_FILES if n == path[len("/static/"):])
+                self._send(200, (STATIC / entry).read_bytes(), STATIC_FILES[entry])
             elif path == "/api/notes":
                 self._send(200, json.dumps(notes_state(os.environ)).encode("utf-8"), "application/json")
             elif path == "/api/canal":
