@@ -138,6 +138,14 @@ def _clean_name(value: Any, limit: int = 60) -> str:
     return text[:limit]
 
 
+def _iso_or_none(value: Any) -> str | None:
+    try:
+        datetime.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return str(value)[:32]
+
+
 def crew_from_payload(data: Any, now: datetime.datetime) -> dict[str, Any]:
     """Validate and shrink the state file the PC reader writes. Anything odd becomes "not available", never a guess."""
     if not isinstance(data, dict) or data.get("schema") != 1:
@@ -167,6 +175,10 @@ def crew_from_payload(data: Any, now: datetime.datetime) -> dict[str, Any]:
             "total": int(jobs.get("total") or 0) if str(jobs.get("total") or 0).isdigit() else 0,
             "running": [_clean_name(n) for n in (jobs.get("running") or [])[:4] if isinstance(n, str)],
             "failed": [_clean_name(n) for n in (jobs.get("failed") or [])[:6] if isinstance(n, str)],
+            "failed_info": [
+                {"name": _clean_name(i.get("name")), "failed_at": _iso_or_none(i.get("failed_at")), "next_at": _iso_or_none(i.get("next_at"))}
+                for i in (jobs.get("failed_info") or [])[:6] if isinstance(i, dict)
+            ],
         },
         "reporter": {"state": rep.get("state") if rep.get("state") in {"running", "idle", "not_scheduled"} else "not_scheduled"},
     }

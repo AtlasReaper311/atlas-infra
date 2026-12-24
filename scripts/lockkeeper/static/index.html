@@ -465,10 +465,12 @@ function whosWho(){openSheet("Who's who","Each crate is one change on GitHub. Th
 function tone(t){return `<span class="dot ${esc(t)}"></span>`;}
 function sheetEvents(){const m=MD||FOGMODEL();openSheet("What happened","Newest first, in plain words.",(m.events||[]).length?m.events.map(e=>hrow(`${tone(e.tone)}<time>${esc((e.ts||"").slice(11,16))}</time>${esc(e.text)}${e.tone==="expected"?"<small>Routine housekeeping.</small>":""}`)):[rowEl("Nothing readable yet","The event feed could not be read, or it is empty.")]);}
 function sheetDrawer(){const d=(MD||FOGMODEL()).drawer||{state:"fog",entries:[]};openSheet("Failed jobs","The drawer: things that failed and are waiting to be retried.",d.state==="fog"?[rowEl("I cannot see this","The failed-jobs list could not be read at "+(d.read_at||"--:--")+". That does not mean it is empty.")]:d.state==="empty"?[rowEl("None","Read at "+d.read_at+", and it was readable.")]:d.entries.map(e=>rowEl(e.text,e.detail||"")));}
+function lt(iso){try{return new Date(iso).toLocaleTimeString("en-GB",{timeZone:"Europe/London",hour:"2-digit",minute:"2-digit"});}catch(e){return "";}}
+function jobWhen(i){const f=i.failed_at?"Failed at "+lt(i.failed_at)+".":"Failed (time not known).",n=i.next_at?" Runs again "+(new Date(i.next_at)>new Date()?"at "+lt(i.next_at):"soon")+".":" Next run not known.";return f+n;}
 function sheetMore(){const m=MD||FOGMODEL(),cw=m.crew||{};openSheet("More detail","Where each part comes from.",[
  ...(m.incidents||[]).map(i=>rowEl("Incident "+i.id,`${i.trigger}. ${i.sealed?"Sealed.":"Still recording."} ${i.has_postmortem?"Write-up published.":""}`)),
  ...(m.deploys||[]).map(e=>hrow(`<time>${esc((e.ts||"").slice(11,16))}</time>${esc(e.title)}`)),
- rowEl("Crew reader",cw.available?`Read at ${cw.written_at}. ${((cw.jobs||{}).total||0)} scheduled jobs known, ${((cw.jobs||{}).failed||[]).length} failed.`:crewNote()),
+ ...(cw.available?((cw.jobs||{}).failed_info||[]).map(i=>rowEl("Job failed: "+i.name,jobWhen(i))):[]),rowEl("Crew reader",cw.available?`Read at ${cw.written_at}. ${((cw.jobs||{}).total||0)} scheduled jobs known, ${((cw.jobs||{}).failed||[]).length} failed.`:crewNote()),
  rowEl("Sources",Object.entries(m.sources||{}).map(([k,v])=>k+": "+v).join("\n")),...(m.not_connected||[]).map(x=>rowEl("Not connected",x))]);}
 /* ============ boot ============ */
 const SND={ctx:null,on:false,gain:null,need:null};

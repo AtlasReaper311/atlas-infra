@@ -150,11 +150,14 @@ Rules, all enforced in code and tested: post only when Atlas is needed or someth
 
 It is off unless `LOCKKEEPER_VOICE_ON=1` and `--post` are both set; otherwise it prints what it would post. The webhook address comes from `LOCKKEEPER_DISCORD_HOOK`, set in memory by the launcher after Core decrypts the saved file. This module never writes, logs or prints it. atlas-notify posts to other channels (one webhook per signal class), so this channel gets no duplicates of its posts.
 
-Core steps (PowerShell, after Atlas creates the webhook in the channel):
+Core steps (PowerShell, as SPECULAR-CORE\xboxa in a signed-in session, since DPAPI only works there):
 
-1. `scripts\lockkeeper\windows\save-voice-webhook.ps1` (hidden prompt, saves `%LOCALAPPDATA%\lockkeeper\voice-hook.dpapi`, encrypted for that user on that PC).
-2. Dry run: `scripts\lockkeeper\windows\run-crew-voice.ps1` prints what would post and posts nothing.
-3. Labelled test post, once: `scripts\lockkeeper\windows\run-crew-voice.ps1 -Post -On` (posts only if there is a real event; use the coordinator's labelled test for a forced one).
-4. Schedule step 3 every 10 minutes only after Atlas has seen a good test.
+1. The webhook is already saved at `C:\Users\xboxa\.ramone\reporter-webhook.dpapi` (`ConvertFrom-SecureString` text). The launcher takes the path as `-HookFile` or `LOCKKEEPER_HOOK_FILE` and uses the same address for the crew and for Quill.
+2. Test post first: `scripts\lockkeeper\windows\run-crew-voice.ps1 -Test` posts "Test from the lock house, nothing is wrong." under Quill. It does not use the daily cap or the once-per-event memory.
+3. Dry run: `run-crew-voice.ps1` prints what would post and posts nothing.
+4. Live, once by hand: `run-crew-voice.ps1 -Post -On`. The first live run records what already exists as seen and posts only what is waiting for Atlas now, in one post.
+5. Schedule step 4 every 10 minutes as a scheduled task with `LogonType Interactive`, limited rights, no visible window (S4U, SYSTEM and SSH sessions cannot decrypt). Quill's one line a day goes out from 09:00 London time on the first run after that, also on a quiet day.
 
-Gaming Mode: create `%LOCALAPPDATA%\lockkeeper\gaming-mode.flag` while gaming and delete it afterwards. To switch off: remove the scheduled task and delete `voice-hook.dpapi`.
+Gaming Mode is read from the files Core already writes: `G:\Gaming mode\_state\AI-Stack-Control-state.json` and `L:\ramone-voice\logs\ramone-gaming-mode.lock`. While either exists, nothing is posted; the next run afterwards sends one grouped catch-up. Set `LOCKKEEPER_GAMING_FILES` (separated by `;`) to change them. To switch off: remove the scheduled task.
+
+A failed job is reported with when it failed and when it runs again, for example "Nightly check failed at 03:46, runs again at 03:45", so an old failure does not look current. The reader takes the times from the job list (`last_run_at` and `next_run_at` style fields); if they are missing the text leaves them out.

@@ -12,6 +12,11 @@ Rules (all enforced in code, tested):
   * A daily cap (default 5 posts). The cap counts posts, not events.
   * Quiet from 23:00 to 08:00 London time, and whenever the Gaming Mode flag file exists.
     Events held back stay unposted and are sent after the quiet period if still true.
+  * The first run records what already exists as seen and posts only what is waiting
+    for Atlas now, grouped in one post, so there is no backlog dump.
+  * Quill also gives one short report a day from 09:00 London time, even on a quiet day.
+    A job that failed says when, and when it runs again.
+  * --test posts one labelled test message and touches no state, cap or memory.
   * Unreadable sources are never reported as problems or as fine. They are skipped.
   * Text is built from counts, repo names and change numbers only. Pull request
     titles and other outside text are never copied in. Private job names stay
@@ -23,7 +28,9 @@ Environment:
   LOCKKEEPER_DISCORD_HOOK   the webhook address. Set in memory by the launcher after
                             Core decrypts it. This module never writes, logs or prints it.
   LOCKKEEPER_VOICE_STATE    state file path (default ./lockkeeper-voice-state.json)
-  LOCKKEEPER_GAMING_FLAG    path of a file that exists while Gaming Mode is on
+  LOCKKEEPER_GAMING_FILES   Core's Gaming Mode marker files, separated by ';'. Gaming Mode is on
+                            while any exists. Posts are held and sent as one grouped catch-up
+                            after. No file, or an unreadable one, means not gaming.
   LOCKKEEPER_VOICE_CAP      posts per day (default 5)
 """
 
@@ -39,11 +46,17 @@ import urllib.request
 from typing import Any, Callable
 
 try:
+    from lockkeeper.reporter import facts
+except ImportError:  # run as a script from its own folder
+    from reporter import facts  # type: ignore[no-redef]
+
+try:
     from zoneinfo import ZoneInfo
 except ImportError:  # pragma: no cover
     ZoneInfo = None  # type: ignore[assignment]
 
 QUIET_START, QUIET_END = 23, 8
+DAILY_HOUR = 9
 DEFAULT_CAP = 5
 Post = Callable[[str, dict[str, Any]], None]
 
@@ -63,6 +76,41 @@ def local_hour(now: datetime.datetime) -> int:
 def is_quiet(now: datetime.datetime, gaming: bool) -> bool:
     h = local_hour(now)
     return gaming or h >= QUIET_START or h < QUIET_END
+
+
+def gaming_now(paths: str | None) -> bool:
+    """Gaming Mode is on while any of Core's Gaming Mode marker files exists (paths separated by ';').
+    No file, an empty setting or an unreadable folder all mean not gaming."""
+    for path in (paths or "").split(";"):
+        path = path.strip()
+        try:
+            if path and os.path.exists(path):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _london(iso: str | None) -> str | None:
+    try:
+        moment = datetime.datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=datetime.timezone.utc)
+        if ZoneInfo is not None:
+            moment = moment.astimezone(ZoneInfo("Europe/London"))
+        return moment.strftime("%H:%M")
+    except (ValueError, TypeError, Exception):  # noqa: BLE001 (missing tz data or odd input: no time shown)
+        return None
+
+
+def job_text(name: str, info: dict[str, Any] | None, now: datetime.datetime) -> str:
+    """'name failed at 03:46, runs again tonight' without implying more than the reader knows."""
+    at = _london((info or {}).get("failed_at"))
+    nxt = _london((info or {}).get("next_at"))
+    out = f"{name} failed" + (f" at {at}" if at else "")
+    if nxt:
+        out += f", runs again at {nxt}"
+    return out
 
 
 def events(canal: dict[str, Any]) -> list[dict[str, str]]:
@@ -86,8 +134,10 @@ def events(canal: dict[str, Any]) -> list[dict[str, str]]:
     crew = canal.get("crew") or {}
     jobs = crew.get("jobs") or {}
     if crew.get("available") and jobs.get("known"):
+        info = {i.get("name"): i for i in jobs.get("failed_info") or [] if isinstance(i, dict)}
         for name in jobs.get("failed") or []:
-            out.append({"key": f"job:{name}", "who": "tick", "text": f"{name} failed"})
+            when = (info.get(name) or {}).get("failed_at") or ""
+            out.append({"key": f"job:{name}:{when}", "who": "tick", "text": job_text(name, info.get(name), datetime.datetime.now(datetime.timezone.utc))})
     return out
 
 
@@ -103,6 +153,10 @@ def decide(canal: dict[str, Any], now: datetime.datetime, state: dict[str, Any],
     unreadable = str((canal.get("sources") or {}).get("pull_requests", "")).startswith("fog") or (canal.get("drawer") or {}).get("state") == "fog"
     if not unreadable:
         st["seen"] = [k for k in st["seen"] if k in keys]
+    first = "day" not in state
+    if first and not unreadable:
+        # First ever run: everything that exists counts as seen. Only what waits for Atlas now is posted.
+        st["seen"] = [e["key"] for e in current if not e["key"].startswith("you:")]
     fresh = [e for e in current if e["key"] not in st["seen"]]
     if not fresh or is_quiet(now, gaming) or st["posts"] >= cap:
         return None, st
@@ -114,6 +168,26 @@ def decide(canal: dict[str, Any], now: datetime.datetime, state: dict[str, Any],
         lines.append(f"and {len(fresh) - 6} more")
     text = ("Needs you: " if any(e["key"].startswith("you:") for e in fresh) else "Stuck: ") + "; ".join(lines) + "."
     return {"username": VOICES[who], "content": text[:1800], "allowed_mentions": {"parse": []}}, st
+
+
+def daily_line(canal: dict[str, Any]) -> str:
+    """Quill's one short line a day. Counts only; says plainly when something cannot be seen."""
+    f = facts(canal)
+    if f["unreadable"]:
+        return "Morning. I cannot see " + " or ".join(f["unreadable"]) + " right now, so I will not guess."
+    waiting, failed = len(f["need_you"]), len(f["failed_checks"])
+    if not waiting and not failed:
+        return f"Morning. Quiet house: nothing waiting for you and no failed checks. {f['shipped']} shipped in the last day."
+    parts = []
+    if waiting:
+        parts.append(f"{waiting} waiting for your yes")
+    if failed:
+        parts.append(f"{failed} with failed checks")
+    return "Morning. " + ", ".join(parts) + f". {f['shipped']} shipped in the last day."
+
+
+def daily_due(now: datetime.datetime, state: dict[str, Any], gaming: bool) -> bool:
+    return local_hour(now) >= DAILY_HOUR and local_hour(now) < QUIET_START and not gaming and state.get("daily_day") != now.astimezone(datetime.timezone.utc).date().isoformat()
 
 
 def _post(hook: str, body: dict[str, Any]) -> None:
@@ -137,15 +211,43 @@ def save_state(path: str, st: dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
-def run(canal: dict[str, Any], env: dict[str, str], now: datetime.datetime, post: bool, sender: Post = _post) -> str:
+def run(canal: dict[str, Any], env: dict[str, str], now: datetime.datetime, post: bool, sender: Post = _post, test: bool = False) -> str:
+    hook = env.get("LOCKKEEPER_DISCORD_HOOK")
+    if test:
+        if not hook:
+            return "no webhook, nothing posted"
+        body = {"username": "Quill", "content": "Test from the lock house, nothing is wrong.", "allowed_mentions": {"parse": []}}
+        try:
+            sender(hook, body)
+        except (urllib.error.URLError, OSError):
+            return "test post failed"  # never prints the address
+        return "posted test"
     state_path = env.get("LOCKKEEPER_VOICE_STATE", "lockkeeper-voice-state.json")
     cap = int(env.get("LOCKKEEPER_VOICE_CAP", DEFAULT_CAP) or DEFAULT_CAP)
-    flag = env.get("LOCKKEEPER_GAMING_FLAG")
-    msg, st = decide(canal, now, load_state(state_path), cap, bool(flag and os.path.exists(flag)))
+    gaming = gaming_now(env.get("LOCKKEEPER_GAMING_FILES"))
+    state = load_state(state_path)
+    live = bool(post and env.get("LOCKKEEPER_VOICE_ON") == "1" and hook)
+    today = now.astimezone(datetime.timezone.utc).date().isoformat()
+    if daily_due(now, state, gaming):
+        msg = {"username": "Quill", "content": daily_line(canal), "allowed_mentions": {"parse": []}}
+        if not live:
+            return f"would post as Quill: {msg['content']}"
+        try:
+            sender(hook, msg)
+        except (urllib.error.URLError, OSError):
+            return "post failed, will try again next run"
+        # Record events as seen too, so the first run is not a backlog dump after the daily line.
+        _, st = decide(canal, now, state, cap, True)
+        st["daily_day"] = today
+        save_state(state_path, st)
+        return "posted as Quill (daily line)"
+    msg, st = decide(canal, now, state, cap, gaming)
+    st["daily_day"] = state.get("daily_day")
     if msg is None:
+        if live:
+            save_state(state_path, st)  # keeps the first-run baseline and forgets cleared events
         return "nothing to post"
-    hook = env.get("LOCKKEEPER_DISCORD_HOOK")
-    if not (post and env.get("LOCKKEEPER_VOICE_ON") == "1" and hook):
+    if not live:
         return f"would post as {msg['username']}: {msg['content']}"  # state not saved on a dry run
     try:
         sender(hook, msg)
@@ -158,7 +260,11 @@ def run(canal: dict[str, Any], env: dict[str, str], now: datetime.datetime, post
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--post", action="store_true")
+    ap.add_argument("--test", action="store_true", help="post one labelled test message; no state, cap or memory is touched")
     args = ap.parse_args(argv)
+    if args.test:
+        print(run({}, dict(os.environ), datetime.datetime.now(datetime.timezone.utc), True, test=True))
+        return 0
     try:
         req = urllib.request.Request(os.environ.get("LOCKKEEPER_CANAL_URL", "http://127.0.0.1:8787/api/canal"), headers={"User-Agent": "lockkeeper-crew-voice"})
         canal = json.loads(urllib.request.urlopen(req, timeout=30).read().decode())  # noqa: S310

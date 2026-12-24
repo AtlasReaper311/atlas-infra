@@ -103,6 +103,30 @@ def read_sessions(directory: Path, alive: Callable[[int], bool] = pid_alive) -> 
     return out[:MAX_SESSIONS]
 
 
+def _when(value: Any) -> str | None:
+    """An ISO time in UTC from an ISO string or epoch seconds, or None. Used only for 'failed at' and 'next run'."""
+    try:
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            moment = datetime.datetime.fromtimestamp(float(value), datetime.timezone.utc)
+        elif isinstance(value, str) and value.strip():
+            moment = datetime.datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=datetime.timezone.utc)
+        else:
+            return None
+    except (ValueError, OverflowError, OSError):
+        return None
+    return moment.astimezone(datetime.timezone.utc).isoformat(timespec="minutes")
+
+
+def _first(row: dict[str, Any], keys: tuple[str, ...]) -> str | None:
+    for key in keys:
+        found = _when(row.get(key))
+        if found:
+            return found
+    return None
+
+
 def read_jobs(path: Path | None) -> dict[str, Any] | None:
     """None when the job list cannot be read, so the page shows Tick as cannot see, not as resting."""
     if path is None:
@@ -116,6 +140,7 @@ def read_jobs(path: Path | None) -> dict[str, Any] | None:
         return None
     running: list[str] = []
     failed: list[str] = []
+    failed_info: list[dict[str, Any]] = []
     for row in rows:
         if not isinstance(row, dict):
             continue
@@ -129,7 +154,8 @@ def read_jobs(path: Path | None) -> dict[str, Any] | None:
             running.append(label)
         if last in FAILED or (isinstance(streak, int) and streak >= 1):
             failed.append(label)
-    return {"known": True, "total": len([r for r in rows if isinstance(r, dict)]), "running": running[:4], "failed": failed[:6]}
+            failed_info.append({"name": label, "failed_at": _first(row, ("last_run_at", "last_run", "last_run_time", "last_run_ts")), "next_at": _first(row, ("next_run_at", "next_run", "next_run_time", "next_run_ts"))})
+    return {"known": True, "total": len([r for r in rows if isinstance(r, dict)]), "running": running[:4], "failed": failed[:6], "failed_info": failed_info[:6]}
 
 
 def build_state(sessions_dir: Path, jobs_file: Path | None, reporter: str = "not_scheduled", alive: Callable[[int], bool] = pid_alive, now: datetime.datetime | None = None) -> dict[str, Any]:
