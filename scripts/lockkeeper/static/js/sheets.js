@@ -34,7 +34,7 @@ function crewShort(){return crewReason==="pc_unreachable"?"Can't see, PC is off"
 function pickWorker(id){const w=WK.find(x=>x.c.id===id),c=w.c,rn=ROOMS.find(r=>r.id===w.room).name.toLowerCase();
  const badge=c.src==="reader"?(crewOn?["Real, from the reader on your PC","b-real"]:["Can't see yet: needs the reader on your PC","b-soon"]):SRCB[c.src];
  const rows=[rowEl("Right now",w.state==="fog"?crewNote()||"I cannot see this right now. That is not the same as resting.":`${c.name} ${w.line}.`),rowEl("Where",w.state==="fog"?"In their own room, greyed out, because I cannot see them.":`In the ${rn}.`),rowEl("Where the signal comes from",c.why,badge)];
- openSheet(c.name,c.job,rows);}
+ rows.push(askBlock(c));openSheet(c.name,c.job,rows);}
 /* PRACTICE button: says exactly what the real one would do, sends nothing, keeps a small log in this browser only. */
 function practiceLog(){try{return JSON.parse(localStorage.getItem("lk_practice")||"[]");}catch(e){return [];}}
 function practiceBlock(c){const box=document.createElement("div");box.className="practice";
