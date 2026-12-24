@@ -33,13 +33,12 @@ button{font:inherit}
 .spin{animation:sp 4s linear infinite;transform-box:fill-box;transform-origin:center}@keyframes sp{to{transform:rotate(360deg)}}
 .trail{animation:tr 2.6s ease-out forwards}@keyframes tr{0%{opacity:.9}100%{opacity:0}}
 .sail{transition:transform 3.5s ease-in}
-.rain{animation:rain .9s linear infinite}@keyframes rain{from{transform:translate(2px,-8px)}to{transform:translate(-2px,8px)}}
 .tw{animation:tw 1.9s ease-in-out infinite}@keyframes tw{50%{opacity:.35}}
 #stage{transition:filter 1.5s}#stage[data-phase=day] #c{filter:brightness(1.25) saturate(1.05)}#stage[data-phase=dawn] #c{filter:brightness(1.1)}
 #replay{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:7;background:#0d0e15f2;border:1px solid #ffffff2a;border-radius:12px;padding:10px 16px;width:min(520px,92vw);display:none;font-size:13px}
 #replay.on{display:block}#replay time{color:var(--td);margin-right:8px}#replay .bar{height:3px;background:#ffffff22;margin-top:8px}#replay .bar i{display:block;height:3px;background:#f5a623;width:0}
 .practice{border:1px dashed #ffd37a;border-radius:8px;padding:8px 10px;margin-top:6px;font-size:12px;color:#ffe9a8}.btn2{font:inherit;border:1px solid #ffd37a;background:transparent;color:#ffe9a8;border-radius:999px;padding:5px 12px;cursor:pointer;margin-top:6px}
-@media(prefers-reduced-motion:reduce){.tw{animation:none}#stage{transition:none}.wk,.cr,.sail{transition:none}.bob,.breathe,.flick,.pulse,.drift,.steam,.spin,.trail,.rain{animation:none}.sheet{transition:none}}
+@media(prefers-reduced-motion:reduce){.tw{animation:none}#stage{transition:none}.wk,.cr,.sail{transition:none}.bob,.breathe,.flick,.pulse,.drift,.steam,.spin,.trail{animation:none}.sheet{transition:none}}
 .live #looks,.live #scen .pill:not([data-k=morning]):not([data-k=story]){display:none}
 body.still .hud,body.still .sheet,body.still .card{display:none}body.still #stage{height:100vh}
 

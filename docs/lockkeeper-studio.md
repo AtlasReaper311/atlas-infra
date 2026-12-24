@@ -242,7 +242,7 @@ The lock house page is no longer one file. `scripts/lockkeeper/static/index.html
 | `js/crew.js` | The shared crew rig and the crate drawing. Defines `Crew.create` and `Crew.snapshot` |
 | `js/ramone.js` | Ramone's own rig, drawn from his own description, and the drawing tools (`Ink`) the other rigs use |
 | `js/cast.js` | Claude, Sparks, Bumper, Tick and Quill, one skeleton and set of clothes each |
-| `js/room.js` | Ramone's corner: rain window, House alarm lamp, chair |
+| `js/room.js` | Ramone's corner: window with a streetlight, House alarm lamp, chair |
 | `js/art.js` | Puts the crew and the look on the page: still pictures, live motion, light, windows |
 | `js/scene.js` | Building the scene, moving crew, keyboard labels |
 | `js/words.js` | Headline, facts, and the "what the house can see" list |

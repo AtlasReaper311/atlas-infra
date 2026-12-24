@@ -8,16 +8,15 @@
   function C(x, y, r, f, s, e) { return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + f + '"' + (s ? ' stroke="' + I + '" stroke-width="' + s + '"' : '') + ' ' + (e || '') + '/>'; }
   function L(d, c, w, e) { return '<path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round" ' + (e || '') + '/>'; }
   function room(o) {
-    o = o || {}; var u = 'rr' + (++id), s = '', lamp = o.lit === 'alert' ? '#ff6b5a' : o.lit === 'ok' ? '#7fe3c2' : '#6b6f78', k, right = o.right || 265;
+    o = o || {}; var u = 'rr' + (++id), s = '', lamp = o.lit === 'alert' ? '#ff6b5a' : o.lit === 'ok' ? '#7fe3c2' : '#6b6f78', right = o.right || 265;
     s += '<defs><radialGradient id="' + u + 'a"><stop offset="0" stop-color="#ffcf7a" stop-opacity=".62"/><stop offset="1" stop-color="#ffcf7a" stop-opacity="0"/></radialGradient>'
       + '<radialGradient id="' + u + 'l"><stop offset="0" stop-color="' + lamp + '" stop-opacity=".55"/><stop offset="1" stop-color="' + lamp + '" stop-opacity="0"/></radialGradient>'
       + '<linearGradient id="' + u + 'b" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#ffcf7a" stop-opacity=".34"/><stop offset="1" stop-color="#ffcf7a" stop-opacity="0"/></linearGradient>'
       + '<linearGradient id="' + u + 'd" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#05060d" stop-opacity="0"/><stop offset="1" stop-color="#05060d" stop-opacity=".72"/></linearGradient>'
       + '<linearGradient id="' + u + 's" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f1833"/><stop offset="1" stop-color="#27304f"/></linearGradient><clipPath id="' + u + 'w"><rect x="30" y="58" width="62" height="58"/></clipPath></defs>';
-    // the window: a streetlight on a rainy night
+    // the window: a streetlight on a dry, quiet night
     s += '<g clip-path="url(#' + u + 'w)">' + R(30, 58, 62, 58, 'url(#' + u + 's)') + P('M30,116 V100 h12 v-8 h10 v12 h14 v-16 h12 v10 h14 V116Z', '#0c1226')
       + C(47, 76, 25, 'url(#' + u + 'a)') + L('M58,118 V72 Q58,66 50,67', '#070912', 3) + P('M42,68 h12 l2,5 h-16z', '#070912') + R(43, 73, 10, 3, '#fff0c0', 1);
-    for (k = 0; k < 9; k++) s += L('M' + (34 + k * 7) + ',' + (56 + (k * 13) % 22) + ' l-3,11 m-2,12 l-3,11', '#a9c2ee', 0.9, 'opacity=".6" class="rain" style="animation-delay:-' + (k * 0.17).toFixed(2) + 's"');
     s += '</g>' + R(30, 58, 62, 58, 'none', 2, 2.6) + L('M61,58 V116 M30,86 H92', I, 2.2) + R(26, 115, 70, 6, '#4a3322', 2, 1.8);
     s += P('M32,121 L92,121 L142,214 L52,214Z', 'url(#' + u + 'b)');
     // the dark end of the room

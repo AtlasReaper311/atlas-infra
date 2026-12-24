@@ -584,4 +584,3 @@ class NotesLetterTests(unittest.TestCase):
             self.assertIsNone(re.search(r"\.time \* \([^()]*\bc\.", js), name)
         art = (static / "js" / "art.js").read_text(encoding="utf-8")
         self.assertIn('alarm==="fog"?"unknown":alarm==="all quiet"?"ok":"alert"', art)
-        self.assertRegex((static / "house.css").read_text(encoding="utf-8"), r"prefers-reduced-motion:reduce\)\{[^@]*\.rain[,{]")
