@@ -447,6 +447,18 @@ class CrewAndPageTests(unittest.TestCase):
         self.assertIn('id="next"', (Path(server.__file__).parent / "static" / "index.html").read_text(encoding="utf-8"))
 
 
+    def test_tv_mode_is_off_by_default_light_and_reduced_motion_safe(self) -> None:
+        tv = (Path(server.__file__).parent / "static" / "js" / "tv.js").read_text(encoding="utf-8")
+        self.assertIn("if(!reduce)TV.raf=requestAnimationFrame", tv)  # no camera with reduced motion
+        self.assertIn("t-TV.last<66", tv)  # frame limit
+        self.assertIn("setInterval(tvShift,60000)", tv)  # burn-in shift
+        self.assertNotIn("fetch(", tv)  # no polling of its own
+        self.assertNotIn("setInterval(live", tv)
+        boot = (Path(server.__file__).parent / "static" / "js" / "boot.js").read_text(encoding="utf-8")
+        self.assertIn("tvInit()", boot)
+        self.assertNotIn("tvStart()", boot)  # only the #tv hash, key T or the button start it
+
+
 if __name__ == "__main__":
     unittest.main()
 
