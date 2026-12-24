@@ -156,7 +156,7 @@ def write_state(out: Path, state: dict[str, Any]) -> None:
         try:
             os.unlink(tmp)
         except OSError:
-            pass
+            pass  # the temp file is already gone; the original error is re-raised below
         raise
 
 

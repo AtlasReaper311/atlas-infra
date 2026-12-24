@@ -106,7 +106,7 @@ class CrewFeedTests(unittest.TestCase):
     def test_main_once_writes_one_json_file_and_refuses_other_names(self) -> None:
         out = self.dir / "crew.json"
         self.assertEqual(crew_feed.main(["--out", str(out), "--sessions-dir", str(self.sessions), "--jobs-file", str(self.dir / "none.json"), "--once"]), 0)
-        self.assertTrue(json.loads(out.read_text(encoding="utf-8"))["schema"] == 1)
+        self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["schema"], 1)
         self.assertEqual(crew_feed.main(["--out", str(self.dir / "x.txt"), "--once"]), 2)
 
     def test_the_reader_has_no_network_code(self) -> None:
