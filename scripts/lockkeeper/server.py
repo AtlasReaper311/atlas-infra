@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from lockkeeper.house import House, dumps, probe_for  # noqa: E402
 from lockkeeper.spine import build_canal, crew_state  # noqa: E402
+from lockkeeper.home import build as home_state  # noqa: E402
 from lockkeeper.weather import Weather  # noqa: E402
 
 STATIC = Path(__file__).resolve().parent / "static"
@@ -151,6 +152,8 @@ def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "", ho
             elif path == "/api/weather":
                 body = weather.current() if weather is not None else {"state": "unknown", "reason": "not_configured"}
                 self._send(200, json.dumps(body).encode("utf-8"), "application/json")
+            elif path == "/api/home":
+                self._send(200, json.dumps(home_state(os.environ, datetime.datetime.now(datetime.timezone.utc))).encode("utf-8"), "application/json")
             elif path == "/api/estate" and house is not None:
                 self._send(200, dumps(house.estate()), "application/json")
             elif path == "/api/days" and house is not None:
