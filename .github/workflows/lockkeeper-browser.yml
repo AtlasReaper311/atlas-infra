@@ -1,0 +1,71 @@
+name: Lockkeeper browser checks
+
+# Small browser test for the lock house page (phone, 720-high laptop, large screen, failed refresh, keyboard, TV mode).
+# Informational: not a required check. Runs only when lock house files change.
+# Hermetic: the test answers every /api/ call itself, so nothing reaches GitHub, the estate or any secret.
+
+on:
+  pull_request:
+    paths:
+      - "scripts/lockkeeper/**"
+      - ".github/workflows/lockkeeper-browser.yml"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/lockkeeper/**"
+      - ".github/workflows/lockkeeper-browser.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.repository }}-lockkeeper-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: Lock house browser checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out Atlas Infra
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0, Node 24
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v6.3.0, Node 24
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.0.0, Node 24
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: scripts/lockkeeper/browser/package-lock.json
+
+      - name: Install pinned test dependencies
+        working-directory: scripts/lockkeeper/browser
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+
+      - name: Start the lock house server on localhost
+        run: |
+          set -euo pipefail
+          python3 scripts/lockkeeper/server.py --port 8791 > /tmp/lockkeeper-server.log 2>&1 &
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8791/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/lockkeeper-server.log
+          exit 1
+
+      - name: Run browser checks
+        working-directory: scripts/lockkeeper/browser
+        env:
+          BASE_URL: http://127.0.0.1:8791
+        run: |
+          set -euo pipefail
+          npm test

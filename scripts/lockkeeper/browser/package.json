@@ -1,0 +1,12 @@
+{
+  "name": "lockkeeper-browser-tests",
+  "private": true,
+  "type": "module",
+  "description": "Small browser checks for the Lockkeeper lock house page. Not a published package.",
+  "scripts": {
+    "test": "node --test house.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
