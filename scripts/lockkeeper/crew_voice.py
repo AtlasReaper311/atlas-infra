@@ -63,12 +63,12 @@ Post = Callable[[str, dict[str, Any]], None]
 # Crew name shown on the Discord post, with a picture from the public atlas-infra repository
 # (docs/lockkeeper/avatars). Nothing private is hosted. Set LOCKKEEPER_AVATAR_BASE to another
 # public folder, or to an empty value to post without pictures.
-VOICES = {"quill": "Quill", "sparks": "Sparks", "ramone": "Ramone", "tick": "Tick", "bumper": "Bumper"}
+VOICES = {"quill": "Quill", "sparks": "Sparks", "ramone": "House alarm", "tick": "Tick", "bumper": "Bumper"}
 AVATAR_BASE = "https://raw.githubusercontent.com/AtlasReaper311/atlas-infra/main/docs/lockkeeper/avatars"
 
 
 # Each member's colour is their coat colour in the lock house. Red is kept for "stuck".
-COLOURS = {"Quill": 0xA87BE0, "Sparks": 0x4A86E0, "Bumper": 0x5FCF86, "Tick": 0xFFD37A, "Ramone": 0xF5A623}
+COLOURS = {"Quill": 0xA87BE0, "Sparks": 0x4A86E0, "Bumper": 0x5FCF86, "Tick": 0xFFD37A, "House alarm": 0xF5A623}
 RED = 0xE5484D
 LABELS = {"stuck": "\u26a0 STUCK", "needs": "\u25cf NEEDS YOU", "daily": "\u2600 DAILY LINE", "test": "\u2713 TEST", "sample": "\u2713 SAMPLE"}
 
@@ -90,7 +90,7 @@ def dress(body: dict[str, Any], env: dict[str, str]) -> dict[str, Any]:
     }
     base = env.get("LOCKKEEPER_AVATAR_BASE", AVATAR_BASE).rstrip("/")
     if base:
-        out["avatar_url"] = f"{base}/{name.lower()}.png"
+        out["avatar_url"] = f"{base}/{name.lower().replace(' ', '-')}.png"
     return out
 
 
@@ -103,7 +103,7 @@ SAMPLES = [
     ("Sparks", "stuck", "checks failed on atlas-infra #124."),
     ("Bumper", "stuck", "checks failed on the routine update atlas-notify #77."),
     ("Tick", "stuck", "Nightly self-check failed at 03:46, runs again at 03:45."),
-    ("Ramone", "stuck", "2 failed jobs in the drawer."),
+    ("House alarm", "stuck", "2 failed jobs in the drawer."),
 ]
 
 
