@@ -490,6 +490,17 @@ class CrewAndPageTests(unittest.TestCase):
         self.assertEqual(days.count("fetch("), 1)  # only the optional /api/days
 
 
+    def test_sound_is_off_by_default_soft_and_made_in_the_browser(self) -> None:
+        boot = (Path(server.__file__).parent / "static" / "js" / "boot.js").read_text(encoding="utf-8")
+        self.assertIn("on:false", boot)
+        self.assertIn("if(!SND.on||!SND.ctx||document.hidden)return", boot)  # silent when off or tab hidden
+        self.assertNotIn(".mp3", boot)
+        self.assertNotIn(".wav", boot)
+        self.assertIn("sndSoft", boot)  # a new failure is one low note, not an alarm
+        days = (Path(server.__file__).parent / "static" / "js" / "days.js").read_text(encoding="utf-8")
+        self.assertIn("sndDone()", days)
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -294,3 +294,7 @@ Tapping a crew member opens their sheet with a few plain question buttons (what 
 ## Today, trophies and fireworks
 
 The "Today" pill opens a sheet counted from what the house can see right now: merged in the last day (yours and routine), what is stuck, what waits for Atlas, and trophies. A trophy shows only while it is true and readable (Busy dock, Update day, Clean sheet, Tidy desk). When GitHub cannot be read the sheet says so and shows no count and no trophies. The page keeps nothing between visits, so "Memories" says it cannot remember past days. If the server ever offers `GET /api/days` (`{"days":[{"date","merged","failed"}]}`), the sheet lists up to 14 past days from it. Building that file means the server writes a small file, which needs its own yes from Atlas. A short firework burst (canvas, 2.4 s, off with reduced motion, never on example data) plays only when a change really moves to merged while the page is open.
+
+## Sound
+
+Off by default and never saved. Press "Sound: off" to turn it on. Everything is made in the browser (no audio files): a soft room tone, a two-note chime when something new waits for Atlas, a three-note rising phrase when a change really merges, and one low gentle note when a check newly fails (never an alarm). Nothing plays from example data, while the tab is hidden, or on first load.
