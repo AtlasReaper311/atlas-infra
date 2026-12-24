@@ -1,0 +1,70 @@
+/* Lockkeeper lock house: what makes it home. Real lights, music, Atlas, the mood of Ramone's lamp, special days and the cat. Classic script, shares globals with the other files in js/ (loaded after scene.js, before boot.js).
+   Everything here comes from GET /api/home. A value that is missing, null or stale is unknown, and unknown draws the plain house: nobody is shown as in or out, no lamp is shown as off, no music plays.
+   Private by design. Leave this file out of index.html for a public copy, and the house still works.
+   The drawing of Atlas is a separate file, atlas.js, that may live only on their own machines (LOCKKEEPER_PRIVATE_ART in server.py). Without it nobody is drawn, and the words still say what is known. */
+"use strict";
+let HOME=null;                                 // the last answer from /api/home, or null
+async function readHome(){try{const r=await fetch("api/home");const j=r.ok?await r.json():null;HOME=j&&typeof j==="object"?j:null;}catch(e){HOME=null;}}
+const bool=v=>v===true||v===false?v:null;
+const ACTIVITIES=["resting","listening","thinking","speaking","using_tool"];
+const LAMP_MOODS=["calm","happy","thoughtful","tired","annoyed"];
+/* one tidy reading. Everything unknown unless it was really read and is fresh */
+function homeNow(){const h=HOME&&HOME.stale===false?HOME:{},l=h.lights||{},m=h.music,lamp=k=>{const q=l[k];if(!q||bool(q.on)===null)return null;return q.on?(typeof q.level==="number"&&isFinite(q.level)?Math.max(.15,Math.min(1,q.level/100)):1):0;};
+ return{at:bool(h.at_home),gaming:bool(h.gaming),lamps:{office:lamp("main"),break:lamp("floor"),lookout:lamp("tv")},music:m&&m.playing===true?{title:typeof m.title==="string"?m.title:"",artist:typeof m.artist==="string"?m.artist:""}:null,mood:LAMP_MOODS.includes(h.ramone_mood)?h.ramone_mood:null,activity:ACTIVITIES.includes(h.ramone_activity)?h.ramone_activity:null,party:!!HOME&&HOME.occasion==="birthday"};} // the date is private to the server and is right even when the home reading is old
+function birthday(){return homeNow().party;}
+function ramoneActivity(){return homeNow().activity;}
+/* the same day always gives the same answer, so nothing jumps about when the page reloads */
+function dayNumber(){const h=/day-(\d+)/.exec(location.hash);if(h)return +h[1];const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/London"}).format(new Date());return Math.round(Date.parse(p+"T00:00:00Z")/864e5);}
+/* ============ where Atlas is ============ */
+const DESK=[531,703],BESIDE_RAMONE=[1701,889],PARTY=[424,719];
+/* about one evening in three, when home and not gaming, Atlas keeps Ramone company. Never while his alarm is lit */
+function withRamone(h){const t=londonMinutes();return h.at===true&&h.gaming!==true&&!h.party&&alarmLamp()!=="alert"&&(/beside/.test(location.hash)||(dayNumber()%3===0&&t>=1230&&t<1380));}
+function atlasPlan(){const h=homeNow();if(h.at!==true)return null;const nod=!!h.music;
+ if(h.party)return{pos:PARTY,pose:"idle",face:-1,nod,phones:false};
+ if(withRamone(h))return{pos:BESIDE_RAMONE,pose:"cosy",face:1,nod:false,phones:false};
+ return{pos:DESK,pose:h.gaming===true?"game":"rest",face:1,nod,phones:h.gaming===true};}
+let ME=null;
+function paintAtlas(snap){const p=Cast.MEMBERS.atlas?atlasPlan():null;if(ME&&!ME.g.isConnected)ME=null;
+ if(!p){if(ME){LIVE.set.delete(ME);ME.g.remove();ME=null;}return;}
+ const first=!ME;if(first){const g=document.createElementNS(SVGNS,"g"),inner=document.createElementNS(SVGNS,"g");g.setAttribute("class","me");g.setAttribute("pointer-events","none");g.append(inner);ME={c:{id:"atlas",kind:"atlas",home:"home"},g,inner,px:null,py:null};}
+ dynG.appendChild(ME.g);const [x,y]=p.pos,far=ME.px===null||Math.hypot(x-ME.px,y-ME.py)>2;
+ if(far&&!(!snap&&!first&&liveWalk(ME,x,y))){ME.path=null;put(ME,x,y);}
+ const key=JSON.stringify(p)+(ME.path?"w":"");if(ME.key===key)return;ME.key=key;
+ if(liveMount(ME,ME.c,{room:"home",face:p.face},p.pose)){ME.live.phones=p.phones;ME.live.nod=p.nod;}
+ else ME.inner.innerHTML=`<g transform="scale(${p.face} 1)">${Cast.snapshot("atlas",p.pose,{scale:.9,has:{phones:p.phones}}).svg}</g>`;}
+/* ============ the cat: black, asleep, somewhere different every day ============ */
+const CAT_SPOTS=[["by the warm stove",418,717],["on Atlas\u2019s keyboard",610,676],["on the workshop bench",470,838],["by the parcels",1176,887],["on the library desk",1130,678],["in the lookout",330,547],["on the clock room drawers",1024,482],["on Ramone\u2019s rug",1640,887],["on the foot of the stairs",832,887],["on Ramone\u2019s windowsill",1640,845],["by the test bench",735,887],["on the landing",890,547]];
+function catToday(){const n=CAT_SPOTS.length,d=dayNumber();return CAT_SPOTS[(d*5+Math.floor(d/n))%n];}
+function catSVG(){const [,x,y]=catToday();return `<g transform="translate(${x} ${y}) scale(1.12)"><ellipse cx="0" cy="0" rx="21" ry="3" fill="#000" opacity=".35"/><g class="cat"><path d="M-19,-4 C-21,-15 -9,-20 2,-18.500 C13,-19 21,-12 20,-4 C19.500,0.500 14,0.500 8,0.500 H-10 C-16,0.500 -18.500,-0.500 -19,-4Z" fill="#17151f" stroke="#7f76a8" stroke-width="1.5"/><path d="M-10,-14 Q0,-19 12,-13" fill="none" stroke="#4a4468" stroke-width="1.6" stroke-linecap="round"/></g>
+ <path d="M19,-5 C24,2 8,3 -2,-0.500" fill="none" stroke="#7f76a8" stroke-width="7" stroke-linecap="round"/><path d="M19,-5 C24,2 8,3 -2,-0.500" fill="none" stroke="#17151f" stroke-width="4.600" stroke-linecap="round"/>
+ <path d="M-22,-5 C-23,-9 -22,-12 -21,-17.500 L-16.500,-13.600 Q-13.500,-14.600 -10.500,-13.600 L-6.500,-17.200 C-5.500,-12 -5,-9 -6,-5 C-7.500,-0.500 -20.500,-0.500 -22,-5Z" fill="#1d1a27" stroke="#7f76a8" stroke-width="1.5" stroke-linejoin="round"/><path d="M-19.500,-7.500 q1.800,1.600 3.600,0 M-12.300,-7.500 q1.800,1.600 3.600,0" fill="none" stroke="#d8d25a" stroke-width="1.2" stroke-linecap="round"/><path d="M-14.900,-5.400 h1.700 l-0.850,1z" fill="#d98aa0"/><path d="M-19.800,-14.800 l0.500,2.800 l2,-1.200z M-8,-14.600 l-0.400,2.700 l-1.900,-1.100z" fill="#6b4a63"/></g>`;}
+/* ============ lamps, the porch, the speaker, Ramone's lamp and the cake ============ */
+function lampSVG(id,v){if(v===null)return"";const [x,y,w,h]=BOX[id],dark=(1-v)*.62,cx=x+w/2;return `${dark>.02?`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#070713" opacity="${dark.toFixed(2)}"/>`:""}${v>0?`<ellipse cx="${cx}" cy="${y+44}" rx="${w*.52}" ry="${h*.62}" fill="url(#hmWarm)" opacity="${(.25+v*.6).toFixed(2)}" style="mix-blend-mode:screen"/>`:""}`;}
+const MOOD_LAMP={calm:["#ffb35c",.35],happy:["#ffe07a",.95],thoughtful:["#b9a2ff",.75],tired:["#c9743a",.4],annoyed:["#ff6a4a",.8]};
+/* mood gives the colour, activity gives the brightness. Neither known: the lamp stays as it is drawn, soft and calm. It never goes out */
+const LAMP_BUSY={resting:.6,listening:1.15,thinking:1.45,speaking:1.6,using_tool:1.35};
+function moodSVG(m,act){if(!m&&!act)return"";const [c,base]=MOOD_LAMP[m||"calm"],a=Math.min(1,base*(LAMP_BUSY[act]||1));return `<defs><radialGradient id="hmMood"><stop offset="0" stop-color="${c}" stop-opacity=".95"/><stop offset=".4" stop-color="${c}" stop-opacity=".4"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs>${m==="tired"?`<rect x="1472" y="702" width="340" height="188" fill="#0a0812" opacity=".28"/>`:""}<path d="M1484,844 L1491,820 H1509 L1516,844Z" fill="${c}" stroke="#0c0b14" stroke-width="2"/><ellipse class="${act==="thinking"||act==="speaking"?"think":""}" cx="1500" cy="834" rx="170" ry="96" fill="url(#hmMood)" opacity="${a}" style="mix-blend-mode:screen"/>`;}
+function speakerSVG(on){return `<g transform="translate(482 719)"><ellipse cx="0" cy="0" rx="17" ry="3" fill="#000" opacity=".4"/><rect x="-13" y="-46" width="26" height="46" rx="4" fill="#2a2536" stroke="#0c0b14" stroke-width="2"/><circle cx="0" cy="-34" r="5" fill="#6d6787" stroke="#0c0b14" stroke-width="1.4"/><g class="${on?"cone":""}"><circle cx="0" cy="-15" r="9.500" fill="#e04f6e" stroke="#0c0b14" stroke-width="1.6"/><circle cx="0" cy="-15" r="3.600" fill="#2a2536"/></g>${on?`<circle cx="9" cy="-42" r="1.5" fill="#48d183"/>`:""}</g>`;}
+function notesSVG(){return [0,1,2].map(i=>`<g class="note n${i}"><path transform="translate(${490+i*9} ${660-i*4})" d="M0,0 V-13 L9,-15 V-2" fill="none" stroke="#ffd6f0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="${487.5+i*9}" cy="${660-i*4}" rx="3.400" ry="2.600" fill="#ffd6f0"/><ellipse cx="${496.5+i*9}" cy="${658-i*4}" rx="3.400" ry="2.600" fill="#ffd6f0"/></g>`).join("");}
+function songSVG(m){const k=Math.min(1.5,Math.max(1,(TV.on?16:12)/(12*UNIT))),t=cut(m.title+(m.artist?" \u00b7 "+m.artist:""),Math.floor(40/k)),w=Math.min(292/k,t.length*6.300+34);return `<g transform="translate(610 ${(555+21*signScale()).toFixed(1)}) scale(${k.toFixed(3)})"><rect x="${-w/2}" y="0" width="${w}" height="20" rx="10" fill="#17131f" stroke="#e04f6e" stroke-width="1.6"/><text x="${-w/2+11}" y="14.200" font-size="12" fill="#ff9fb8">\u266a</text><text x="${-w/2+24}" y="14" font-size="12" fill="#fff6e3" font-weight="500">${esc(t)}</text></g>`;}
+function cakeSVG(){const flag=(x0,x1,y)=>{let s=`<path d="M${x0},${y} Q${(x0+x1)/2},${y+26} ${x1},${y}" fill="none" stroke="#f3eee2" stroke-width="1.6"/>`;for(let i=0;i<9;i++){const t=(i+.5)/9,x=x0+(x1-x0)*t,yy=y+52*t*(1-t);s+=`<path d="M${x-7},${yy} h14 l-7,13z" fill="${["#e04f6e","#ffd44d","#4ad8c0","#b98ad0"][i%4]}" stroke="#0c0b14" stroke-width="1.2"/>`;}return s;};
+ const loon=(x,y,c)=>`<path d="M${x},${y+15} q6,18 -2,40" fill="none" stroke="#f3eee2" stroke-width="1.2"/><path d="M${x},${y+17} C${x-15},${y+8} ${x-14},${y-15} ${x},${y-15} C${x+14},${y-15} ${x+15},${y+8} ${x},${y+17}Z" fill="${c}" stroke="#0c0b14" stroke-width="1.8"/><path d="M${x-6},${y-6} q2,-5 6,-5" fill="none" stroke="#fff" stroke-width="2" opacity=".6" stroke-linecap="round"/>`;
+ return `${flag(236,454,566)}${loon(244,612,"#e04f6e")}${loon(448,606,"#b98ad0")}<g transform="translate(370 687)"><rect x="-20" y="-15" width="40" height="15" rx="3" fill="#2a2536" stroke="#0c0b14" stroke-width="1.8"/><path d="M-20,-10 q5,6 10,0 q5,6 10,0 q5,6 10,0 q5,6 10,0 V-15 H-20Z" fill="#f6f4fb" stroke="#0c0b14" stroke-width="1.2"/><rect x="-13" y="-27" width="26" height="12" rx="3" fill="#7d3f98" stroke="#0c0b14" stroke-width="1.8"/><path d="M-13,-23 q4.300,5 8.600,0 q4.300,5 8.600,0 q4.300,5 8.600,0 V-27 H-13Z" fill="#f6f4fb" stroke="#0c0b14" stroke-width="1.2"/>${[-8,0,8].map(x=>`<path d="M${x},-27 v-8" stroke="#ffd44d" stroke-width="2.600"/><ellipse class="flame" cx="${x}" cy="-38" rx="2" ry="3.400" fill="#ffb43a"/>`).join("")}<ellipse cx="0" cy="-38" rx="60" ry="40" fill="url(#hmWarm)" opacity=".7" style="mix-blend-mode:screen"/></g>`;}
+function porchSVG(){return `<ellipse cx="1226" cy="826" rx="105" ry="92" fill="url(#hmWarm)" opacity=".95" style="mix-blend-mode:screen"/><ellipse cx="1226" cy="892" rx="66" ry="6" fill="#ffd894" opacity=".5"/><path d="M1202,802 h20 v7" fill="none" stroke="#0c0b14" stroke-width="5" stroke-linecap="round"/><path d="M1202,802 h20 v7" fill="none" stroke="#c9a23a" stroke-width="2.200" stroke-linecap="round"/><path d="M1213,812 L1222,805 L1231,812 L1229,830 H1215Z" fill="#fff0b8" stroke="#0c0b14" stroke-width="2"/><path d="M1222,807 V830" stroke="#0c0b14" stroke-width="1"/>`;}
+/* a small sign above him: dots while he thinks, sound while he speaks or listens */
+function activitySVG(a){if(a==="thinking")return `<g transform="translate(1612 786)"><rect x="-19" y="-11" width="38" height="20" rx="10" fill="#fff6e3" stroke="#0c0b14" stroke-width="1.8"/><path d="M-9,8 l-5,8 l11,-7z" fill="#fff6e3"/>${[-9,0,9].map((x,i)=>`<circle class="dot d${i}" cx="${x}" cy="-1" r="2.800" fill="#7a4f28"/>`).join("")}</g>`;
+ if(a==="speaking"||a==="listening")return `<g transform="translate(1612 800)" fill="none" stroke="${a==="speaking"?"#ffd58a":"#9fc4ff"}" stroke-width="2.600" stroke-linecap="round">${[0,1,2].map(i=>`<path class="dot d${i}" d="M${i*7},${-4-i*3} q${4+i*2},${4+i*3} 0,${8+i*6}"/>`).join("")}</g>`;
+ return"";}
+const ACT_WORDS={resting:"Ramone is resting.",listening:"Ramone is listening.",thinking:"Ramone is thinking.",speaking:"Ramone is talking.",using_tool:"Ramone is busy with something."};
+/* what Ramone is doing changes in seconds, so this one small local answer is read more often than the rest of the page */
+if(!(location.hash||"").startsWith("#demo"))setInterval(async()=>{if(document.hidden||!MD)return;const was=JSON.stringify(homeNow());await readHome();if(JSON.stringify(homeNow())!==was)apply(false);},10000);
+function paintHome(snap){const back=$("#home"),front=$("#homefront");if(!back||!front)return;const h=homeNow(),key=JSON.stringify([h,catToday()[0],alarmLamp(),UNIT,TV.on]);
+ if(back.dataset.key!==key){back.dataset.key=key;
+  back.innerHTML=`<defs><radialGradient id="hmWarm"><stop offset="0" stop-color="#ffd58a" stop-opacity=".9"/><stop offset=".4" stop-color="#ffb35c" stop-opacity=".36"/><stop offset="1" stop-color="#ffb35c" stop-opacity="0"/></radialGradient></defs>${Object.entries(h.lamps).map(([id,v])=>lampSVG(id,v)).join("")}${moodSVG(h.mood,alarmLamp()==="alert"?null:h.activity)}${h.at===false?porchSVG():""}${speakerSVG(!!h.music)}${h.party?cakeSVG():""}${catSVG()}`;
+  front.innerHTML=h.music?notesSVG()+(h.music.title?songSVG(h.music):""):"";front.innerHTML+=activitySVG(alarmLamp()==="alert"?null:h.activity);}
+ paintAtlas(snap);
+ // the crew member at the workbench hears it too
+ WK.forEach(w=>{if(w.live)w.live.nod=!!h.music&&!w.path&&w.c.id==="coreb";});}
+/* one quiet line for the bottom of the page */
+function homeWords(){const h=homeNow(),o=[];if(h.party)o.push("The crew baked a cake.");if(h.at===false)o.push("Atlas is out. The porch light is on.");else if(h.at===true)o.push(h.party?"Atlas is home.":withRamone(h)?"Atlas is sitting with Ramone.":h.gaming===true?"Atlas is home, gaming.":"Atlas is home.");if(h.activity&&alarmLamp()!=="alert")o.push(ACT_WORDS[h.activity]);if(h.music&&h.music.title)o.push("Playing: "+cut(h.music.title+(h.music.artist?" by "+h.music.artist:""),70)+".");
+ o.push("The cat is asleep "+catToday()[0]+".");return o.join(" ");}

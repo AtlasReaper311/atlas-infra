@@ -5,7 +5,7 @@ let VIEW={x:-30,y:130,w:1930,h:950},UNIT=1,ENV=null,skyKey="",backKey="",cornerL
 let WK=[],CRT={};
 /* ============ size and layers ============ */
 function build(){const st=$("#stage"),w=$("#world");vert=innerWidth<=760||innerWidth<innerHeight*1.02;document.body.classList.toggle("phone",vert);
- if(vert){const h=Math.max(520,Math.min(innerHeight-118,760));UNIT=h/(WORLD.y+WORLD.h-PHONE_TOP-52);VIEW={x:WORLD.x,y:PHONE_TOP,w:WORLD.w,h:h/UNIT};}
+ if(vert){const h=Math.max(520,Math.min(innerHeight-(innerWidth>600?150:118),innerWidth>600?1000:760));UNIT=h/(WORLD.y+WORLD.h-PHONE_TOP-52);VIEW={x:WORLD.x,y:PHONE_TOP,w:WORLD.w,h:h/UNIT};}
  else{const W=st.clientWidth||1280,H=st.clientHeight||600,vw=Math.max(WORLD.w,WORLD.h*W/H);UNIT=W/vw;VIEW={x:WORLD.x+(WORLD.w-vw)/2,y:WORLD.bottom-H/UNIT,w:vw,h:H/UNIT};}
  w.style.width=(VIEW.w*UNIT).toFixed(1)+"px";w.style.height=(VIEW.h*UNIT).toFixed(1)+"px";w.style.transform="";
  ["#sky","#back","#c"].forEach(q=>$(q).setAttribute("viewBox",`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`));
@@ -88,16 +88,23 @@ function signFor(id,plan,counts,lost){const n=counts[id]||0,grey="#8f98ab",amber
  const c=CREW.find(x=>x.home===id),p=plan[c.id];
  if(id==="ramone"&&alarmLamp()==="alert")return[red,"House alarm is on",true];
  if(p.fog)return cant;
+ if(id==="ramone"&&p.st!=="off"){const a=typeof ramoneActivity==="function"?ramoneActivity():null;if(a)return[a==="resting"||a==="listening"?grey:amber,{resting:"resting",listening:"listening",thinking:"thinking",speaking:"talking",using_tool:"busy"}[a]];}
  if(id==="report")return[p.st==="work"?amber:grey,p.st==="work"?"writing":"off duty"];
  if(id==="night")return[p.st==="work"?amber:grey,p.st==="work"?cut(p.line.replace(/^is running (the )?/,""),16):"no job"];
  return[p.st==="work"?amber:grey,p.st==="off"?"not running":p.st==="work"?"busy":/Gaming/.test(p.line)?"keeping quiet":"listening"];}
-function overlays(counts,plan,lost){const k=Math.min(1.75,Math.max(1,12/(13.5*UNIT)));let o="";
+/* signs stay readable: at least 12 px on a normal screen, 17 px across the room in TV mode */
+function signScale(){return Math.min(1.75,Math.max(1,(TV.on?17:12)/(13.5*UNIT)));}
+function overlays(counts,plan,lost){const k=signScale();let o="";
  ROOMS.forEach(r=>{const [x,y,max]=SIGN[r.id],[dot,t,pulse]=signFor(r.id,plan,counts,lost);o+=House.sign(x,y,r.name,dot,esc(t),{pulse,k,max});});
  const q=lost?()=>"?":f=>f();
  o+=House.boardText({title:ENV.ph==="night"?"Tonight":"Today",working:CREW.filter(c=>plan[c.id].st==="work").length,stuck:q(()=>crates.filter(c=>c.stage==="failed").length),waiting:q(()=>crates.filter(c=>c.stage==="yours").length)});
  // a note stuck to the front of the desk for the first two things that need a yes
  if(!lost)crates.filter(c=>c.stage==="yours").slice(0,2).forEach((c,i)=>{o+=`<g transform="translate(${606+i*74} 696) rotate(${i?3:-4})"><rect x="-27" y="-10" width="56" height="19" rx="1" fill="#ffe58f" stroke="#0c0b14" stroke-width="1.4"/><text x="1" y="3" font-size="9.5" fill="#2a2418" text-anchor="middle" font-weight="600">${esc(cut(c.t,11))}</text></g>`;});
  $("#overlay").innerHTML=o;}
+/* ============ look at one room: lookAt(id), and lookAt(null) for the whole house ============
+   id is a room id from ROOMS (data.js). A phone swipes to that part, a wide screen moves the camera slowly. Returns false for a room that does not exist. Other files should use this and nothing else to move the view */
+function lookAt(id){if(id&&!BOX[id])return false;if(vert){if(id){let b=0;PARTS.forEach((p,i)=>{if(Math.abs(p[1]-mid(id))<Math.abs(PARTS[b][1]-mid(id)))b=i;});goPart(b);}return true;}
+ $("#world").classList.add("look");tvLook(id||null);return true;}
 /* ============ a phone: swipe between the parts ============ */
 let partAt=-1;
 function goPart(i){i=Math.max(0,Math.min(PARTS.length-1,i));const st=$("#stage");st.scrollTo({left:(PARTS[i][1]-VIEW.x)*UNIT-st.clientWidth/2,behavior:reduce?"auto":"smooth"});}
