@@ -25,10 +25,16 @@ from lockkeeper.spine import build_canal, crew_state  # noqa: E402
 STATIC = Path(__file__).resolve().parent / "static"
 CACHE_SECONDS = 30
 SECURITY_HEADERS = {
-    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'",
+    "Content-Security-Policy": "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
+}
+
+
+STATIC_FILES = {
+    "house.css": "text/css; charset=utf-8",
+    **{f"js/{n}.js": "text/javascript; charset=utf-8" for n in ("core", "data", "layout", "characters", "scene", "words", "sheets", "boot")},
 }
 
 
@@ -80,6 +86,10 @@ def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "") ->
                 self._send(200, (STATIC / "canal.html").read_bytes(), "text/html; charset=utf-8")
             elif path == "/api/crew":
                 self._send(200, json.dumps(crew_state(os.environ, datetime.datetime.now(datetime.timezone.utc))).encode("utf-8"), "application/json")
+            elif path.startswith("/static/") and path[len("/static/"):] in STATIC_FILES:
+                # Pick the whitelisted entry itself, so the request text never becomes part of a file path.
+                entry = next(n for n in STATIC_FILES if n == path[len("/static/"):])
+                self._send(200, (STATIC / entry).read_bytes(), STATIC_FILES[entry])
             elif path == "/api/notes":
                 self._send(200, json.dumps(notes_state(os.environ)).encode("utf-8"), "application/json")
             elif path == "/api/canal":

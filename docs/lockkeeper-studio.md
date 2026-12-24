@@ -206,3 +206,21 @@ The house page can show a "Leave a note" link: start the house server with `--no
 `LOCKKEEPER_NOTES_RAMONE` (addresses that are also in `LOCKKEEPER_NOTES_ALLOW`) marks those devices as Ramone. The service stamps their notes "Left by Ramone, approved by Atlas in Discord (approval <ref>, as reported by Ramone, not checked here)", or "Left by Ramone, no approval recorded" when no reference is sent. The approval reference is the only field Ramone's request can supply for this, it must be a short plain reference, and the service cannot check it. Ramone's device cannot mark a note done; only Atlas's devices can. An Atlas device cannot set the approval or claim to be Ramone.
 
 The house server reads the same log read only (`LOCKKEEPER_NOTES_FILE`, `/api/notes`, open notes only, at most 50). A letter appears on the workshop wall when notes are waiting, with an amber R when one came from Ramone. Tap the workshop to read them (text only). If the notes list cannot be read the sheet says so and does not claim there are none.
+
+## Lock house file layout (page split)
+
+The lock house page is no longer one file. `scripts/lockkeeper/static/index.html` holds only the markup and script tags. The server serves a fixed whitelist of files under `/static/` (`house.css` and `js/*.js`); any other name returns 404. The content security policy now allows `'self'` for scripts and styles, still with no external hosts.
+
+| File | What it holds |
+| --- | --- |
+| `house.css` | All styles, including phone, large screen, focus and reduced motion rules |
+| `js/core.js` | Helpers and SVG drawing primitives |
+| `js/data.js` | Rooms, crew, crates, example data and the fog model |
+| `js/layout.js` | Room layout and furniture |
+| `js/characters.js` | The art seam: every character and crate drawing. Swap this file to change the art style |
+| `js/scene.js` | Building the scene, moving crew, keyboard labels |
+| `js/words.js` | Headline, facts, and the "what the house can see" list |
+| `js/sheets.js` | Side sheets, replay, dusty shelf, focus handling |
+| `js/boot.js` | Start up, refresh loop, pills |
+
+Behaviour fixes in the same change: a failed refresh now shows one replaceable line (it no longer grows), phone pills wrap with a "More" button and a "More rooms below" cue, text scales on large screens, rooms, crew and crates can be reached with Tab and opened with Enter or Space, Escape closes a sheet, and the headline says "I cannot see the estate status" when the status is unreadable. A "House sees N of 4" pill lists each source the page can and cannot read, separate from whether the estate is fine.
