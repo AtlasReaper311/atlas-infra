@@ -11,6 +11,7 @@ param(
   [int]$Port = 8787,
   [string]$RepoRoot = (Resolve-Path "$PSScriptRoot\..\..\..").Path,
   [string]$Python = "pythonw.exe",
+  [string]$PythonCheck = "python.exe",
   [switch]$Install,
   [switch]$Remove
 )
@@ -35,6 +36,19 @@ if ($ServerTask -notmatch '^(?i)lockkeeper[A-Za-z0-9_.-]{0,40}$') {
 }
 if ($TailscaleIp -notmatch '^100\.\d{1,3}\.\d{1,3}\.\d{1,3}$') { Write-Host "TailscaleIp must be a 100.x address."; exit 2 }
 if (-not (Get-ScheduledTask -TaskName $ServerTask -ErrorAction SilentlyContinue)) { Write-Host "No scheduled task named $ServerTask."; exit 2 }
+
+# The updater tests the new version before switching, and those tests need Python 3.10 or newer, git, and the
+# time zone database that Windows does not ship (the tzdata package). Say so plainly instead of failing later.
+if (-not (Get-Command $PythonCheck -ErrorAction SilentlyContinue)) { Write-Host "$PythonCheck was not found on PATH. Install Python 3.10 or newer, or pass -PythonCheck with its full path."; exit 2 }
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Write-Host "git was not found on PATH. The updater needs it."; exit 2 }
+& $PythonCheck -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" 2>$null
+if ($LASTEXITCODE -ne 0) { Write-Host "Python 3.10 or newer is required (the updater's tests use it)."; exit 2 }
+& $PythonCheck -c "import zoneinfo; zoneinfo.ZoneInfo('Europe/London')" 2>$null
+if ($LASTEXITCODE -ne 0) {
+  Write-Host "The time zone database is missing, so the updater's own tests would fail and every update would be refused."
+  Write-Host "Fix: $PythonCheck -m pip install tzdata    then run this script again."
+  exit 2
+}
 
 $wd = "`"$RepoRoot\scripts\lockkeeper\watchdog.py`" --host $TailscaleIp --port $Port --task $ServerTask --apply"
 $up = "`"$RepoRoot\scripts\lockkeeper\updater.py`" --repo `"$RepoRoot`" --host $TailscaleIp --port $Port --task $ServerTask --apply"

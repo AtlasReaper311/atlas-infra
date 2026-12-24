@@ -30,6 +30,14 @@ def _make_writable_and_retry(func, path, _exc):
     func(path)
 
 
+def remove_tree(path: Path) -> None:
+    """shutil.rmtree that clears read-only flags. `onexc` exists from Python 3.12, `onerror` before that."""
+    try:
+        shutil.rmtree(path, onexc=_make_writable_and_retry)
+    except TypeError:
+        shutil.rmtree(path, onerror=_make_writable_and_retry)
+
+
 class Sim:
     """Stands in for the running page. After restart() it reports the house checkout's HEAD as its version,
     unless that commit is listed as broken, in which case it stays down."""
@@ -179,7 +187,7 @@ class UpdateTests(Base):
         self.assertIn("not on main", self.run_updater())
 
     def test_fetch_failure_changes_nothing(self) -> None:
-        shutil.rmtree(self.origin, onexc=_make_writable_and_retry)
+        remove_tree(self.origin)
         before = self.head()
         self.assertEqual(self.run_updater(), "could not fetch origin main; nothing changed")
         self.assertEqual((self.head(), self.sim.restarts, self.log()), (before, 0, []))
