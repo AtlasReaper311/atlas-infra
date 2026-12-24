@@ -239,12 +239,28 @@ The lock house page is no longer one file. `scripts/lockkeeper/static/index.html
 | `js/data.js` | Rooms, crew, crates, example data and the fog model |
 | `js/layout.js` | Room layout and furniture |
 | `js/characters.js` | The art seam: every character and crate drawing. Swap this file to change the art style |
+| `js/crew.js` | The shared crew rig and the crate drawing. Defines `Crew.create` and `Crew.snapshot` |
+| `js/ramone.js` | Ramone's own rig, drawn from his own description, and the drawing tools (`Ink`) the other rigs use |
+| `js/cast.js` | Claude, Sparks, Bumper, Tick and Quill, one skeleton and set of clothes each |
+| `js/room.js` | Ramone's corner: window with a streetlight, House alarm lamp, chair |
+| `js/art.js` | Puts the crew and the look on the page: still pictures, live motion, light, windows |
 | `js/scene.js` | Building the scene, moving crew, keyboard labels |
 | `js/words.js` | Headline, facts, and the "what the house can see" list |
 | `js/sheets.js` | Side sheets, replay, dusty shelf, focus handling |
 | `js/boot.js` | Start up, refresh loop, pills |
 
 Behaviour fixes in the same change: a failed refresh now shows one replaceable line (it no longer grows), phone pills wrap with a "More" button and a "More rooms below" cue, text scales on large screens, rooms, crew and crates can be reached with Tab and opened with Enter or Space, Escape closes a sheet, and the headline says "I cannot see the estate status" when the status is unreadable. A "House sees N of 4" pill lists each source the page can and cannot read, separate from whether the estate is fine.
+
+### How the crew is drawn
+
+`ramone.js` and `cast.js` load after `crew.js` and take over `Crew.create` and `Crew.snapshot` for their own characters, so `art.js` and `scene.js` make the same calls as before. In each rig the feet and hands are placed first and the limbs are solved to reach them. Every shape is recomputed per frame, and a change of pose starts from wherever the body is, so nothing jumps.
+
+Two rules when editing a rig:
+
+- Never put `time * speed` inside `sin()` when the speed can change. The longer the page has been open, the bigger the jump. Give the wave its own clock and add to it each frame.
+- Pose is a drawing choice, never a source of facts. Ramone sits while the House alarm lamp is quiet or unreadable and stands to touch it while it is lit; both follow the same `alarm` value as the lamp. Tick's clock shows the time on the device viewing the page.
+
+With reduced motion everyone is a still picture in the same pose, and Tick's picture is redrawn when the minute changes at the next refresh.
 
 ## Watchdog and updater (runs things, needs Atlas's approval before install)
 

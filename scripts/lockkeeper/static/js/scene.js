@@ -76,11 +76,11 @@ function a11y(){const nm=(e)=>{const d=e.dataset;if(d.room){const r=ROOMS.find(x
   if(e.classList.contains("wk")){const w=WK.find(x=>x.c.id===d.id);return w?w.c.name+", "+w.c.job:"";}
   if(e.classList.contains("cr")){const c=crates.find(x=>x.id===d.id);return c?"Change: "+c.t+" ("+c.repo+" #"+c.n+")":"";}return"";};
  svg.querySelectorAll("[data-room],.wk,.cr").forEach(e=>{const l=nm(e);if(!l)return;e.setAttribute("tabindex","0");e.setAttribute("role","button");e.setAttribute("aria-label",l);});}
-function apply(snap){const plan=workerPlan();
+function apply(snap){const plan=workerPlan();if(typeof paintCorner==="function")paintCorner();
  WK.forEach(w=>{const p=plan[w.c.id],o=rorg(p.room),c=w.c;const st=p.st==="idle"?"idle":p.st;
   if(w.room&&w.room!==p.room&&!snap&&!reduce){w.walk=true;clearTimeout(w.wt);w.wt=setTimeout(()=>{w.walk=false;w.key=null;apply();},1800);}
-  const key=c.id+st+(p.sit?1:0)+LOOK+(w.walk?"w":"");
-  if(w.key!==key){w.key=key;if(!(typeof liveMount==="function"&&liveMount(w,c,p,st))){w.inner.innerHTML=`<g ${p.fog?'filter="url(#gray)" opacity=".7"':""} ${c.kind==="cloud"?'stroke-dasharray=""':""} ${S.wob?'filter="url(#wob)"':""}>${charSVG(c.kind,p.st==="fog"?"fog":st==="off"?"off":st,p.sit,w.walk?"walk":undefined)}</g>`;if(!p.sit&&c.kind!=="cloud"&&st!=="work")w.inner.firstChild.classList.add("breathe");}}
+  const key=c.id+st+(p.sit?1:0)+LOOK+(w.walk?"w":"")+(typeof artKey==="function"?artKey(c):"");
+  if(w.key!==key){w.key=key;if(!(typeof liveMount==="function"&&liveMount(w,c,p,st))){w.inner.innerHTML=`<g ${p.fog?'filter="url(#gray)" opacity=".7"':""} ${c.kind==="cloud"?'stroke-dasharray=""':""} ${S.wob?'filter="url(#wob)"':""}>${charSVG(c.kind,p.st==="fog"?"fog":st==="off"?"off":st,p.sit,w.walk?"walk":p.room===c.home?"home":undefined)}</g>`;if(!p.sit&&c.kind!=="cloud"&&st!=="work")w.inner.firstChild.classList.add("breathe");}}
   w.state=p.st;w.room=p.room;w.line=p.line;w.pos=p.pos;
   const x=o.x+p.pos[0],y=o.y+p.pos[1];moveTo(w,x,y,snap);w.x=x;w.y=y;});
  // crates

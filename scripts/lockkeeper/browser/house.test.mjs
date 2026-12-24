@@ -150,3 +150,37 @@ test("memories: a repeated failing check is remembered from /api/days, and two d
   assert.doesNotMatch(t2, /in a row/);
   assert.match(t2, /I start remembering at 3/);
 });
+
+test("Ramone and the lamp follow the alarm when only the alarm changes, live and with reduced motion", async () => {
+  for (const reducedMotion of ["no-preference", "reduce"]) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    let kind = "calm";
+    await page.route("**/api/**", (r) => {
+      if (!r.request().url().includes("/api/canal")) return r.fulfill({ status: 404, body: "{}" });
+      const m = model();
+      m.weather = { kind, label: kind };
+      m.crew = { available: true, sessions: [], jobs: { known: true, running: [], failed: [] }, ramone: { running: true, state: "idle", gaming: false } };
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(m) });
+    });
+    await page.goto(BASE + "/", { waitUntil: "networkidle" });
+    await page.waitForTimeout(2500);
+    const look = () => page.evaluate(() => {
+      const w = WK.find((x) => x.c.kind === "ramone");
+      return { room: w.room, lamp: cornerLamp, rig: w.live ? w.live.state : null, drawing: w.inner.innerHTML.length, bad: /NaN|undefined/.test(svg.innerHTML), shift: (w.inner.innerHTML.match(/translate\((-?\d+)/) || [])[1] };
+    });
+    const quiet = await look();
+    kind = "storm";
+    await page.evaluate(() => live());
+    await page.waitForTimeout(1200);
+    const lit = await look();
+    assert.deepEqual([quiet.room, quiet.lamp, lit.lamp], ["ramone", "ok", "alert"], reducedMotion);
+    if (reducedMotion === "reduce") assert.deepEqual([quiet.rig, quiet.shift, lit.shift], [null, "-8", "-22"]);
+    else assert.deepEqual([quiet.rig, lit.rig], ["sit", "break"]);
+    assert.equal(quiet.bad || lit.bad, false);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
