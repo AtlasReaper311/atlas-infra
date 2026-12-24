@@ -20,7 +20,10 @@ Environment:
   LOCKKEEPER_NOTES_ALLOW   comma separated devices allowed, each "address=label", for example
                            100.64.0.5=Mac,100.64.0.6=phone. A bare address uses itself as the label.
 
-Who wrote a note: the service stamps every note itself with "Written by Atlas from <label>".
+Who left a note: the service stamps every note itself with "Left from Atlas's <label>".
+That proves the device, not the person: a program or another Claude on that device could also post.
+So a Claude that reads a note treats it as a request to confirm with Atlas before anything risky,
+never as approval.
 The device is the peer address of the real TCP connection (never a header such as
 X-Forwarded-For) looked up in the allowlist. The body cannot set it. Only devices on the
 allowlist can write at all, so a later note from anything else (for example Ramone's own
@@ -45,9 +48,9 @@ REPO = re.compile(r"^[A-Za-z0-9._-]{1,60}$")
 CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'"
 
 PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Notes for the Claudes</title>
-<style>body{font:15px system-ui;background:#0d0e15;color:#e8e8e0;max-width:640px;margin:20px auto;padding:0 14px}input,textarea,button{font:inherit;width:100%;box-sizing:border-box;margin:4px 0 10px;padding:8px;background:#161826;color:#e8e8e0;border:1px solid #ffffff33;border-radius:8px}
+<style>body{font:16px/1.45 system-ui,sans-serif;background:linear-gradient(#141729,#0d0e15);color:#e8e8e0;max-width:640px;margin:0 auto;padding:16px 14px 40px}a.back{display:inline-block;color:#f2c14e;text-decoration:none;font-weight:600;padding:8px 0}h1{margin:.2em 0}input,textarea,button{font:inherit;width:100%;box-sizing:border-box;margin:4px 0 10px;padding:8px;background:#161826;color:#e8e8e0;border:1px solid #ffffff33;border-radius:8px}
 button{width:auto;cursor:pointer}.n{border:1px solid #ffffff22;border-radius:10px;padding:10px;margin:8px 0}.n small{color:#9aa}</style>
-<h1>Notes for the Claudes</h1><p>A note only sits here until a Claude you open reads it. Nothing starts by itself.</p>
+__BACK__<h1>Notes for the Claudes</h1><p>A note only sits here until a Claude you open reads it. Nothing starts by itself. A Claude treats a note as a request to check with you first, never as approval.</p>
 <label>Repo<input id=repo maxlength=60 placeholder="atlas-infra"></label>
 <label>What to do<textarea id=text maxlength=1000 rows=4></textarea></label>
 <label>Off limits<textarea id=off maxlength=300 rows=2 placeholder="for example: do not touch deploys"></textarea></label>
@@ -117,11 +120,18 @@ class Store:
             return True
 
 
-def make_handler(store: Store, allow: dict[str, str], own_host: Any):
+def render_page(house_url: str = "") -> bytes:
+    ok = house_url.startswith(("http://", "https://")) and not any(c in house_url for c in "\"'<>\\ ")
+    back = f'<a class="back" href="{house_url}">&larr; Back to the house</a><br>' if ok else ""
+    return PAGE.replace("__BACK__", back).encode()
+
+
+def make_handler(store: Store, allow: dict[str, str], own_host: Any, house_url: str = ""):
     class Handler(BaseHandler):
         pass
 
     Handler.store, Handler.allow, Handler.own_host = store, allow, staticmethod(own_host)
+    Handler.page = render_page(house_url)
     return Handler
 
 
@@ -129,6 +139,7 @@ class BaseHandler(BaseHTTPRequestHandler):
     store: Store
     allow: dict[str, str]
     own_host: Any
+    page: bytes = b""
     server_version = "LockkeeperNotes"
 
     def log_message(self, *args: Any) -> None:  # no request text is logged
@@ -162,7 +173,7 @@ class BaseHandler(BaseHTTPRequestHandler):
             return
         path, _, query = self.path.partition("?")
         if path == "/":
-            self._send(200, PAGE.encode(), "text/html; charset=utf-8")
+            self._send(200, self.page, "text/html; charset=utf-8")
         elif path == "/notes":
             status = "done" if "status=done" in query else "open" if "status=open" in query else None
             notes = [n for n in self.store.notes() if status is None or n["status"] == status]
@@ -198,7 +209,7 @@ class BaseHandler(BaseHTTPRequestHandler):
         now = datetime.datetime.now(datetime.timezone.utc)
         m = re.fullmatch(r"/notes/([0-9a-f]{12})/done", self.path)
         if self.path == "/notes":
-            note, err = self.store.add(data.get("repo"), data.get("text"), data.get("off_limits"), now, f"Written by Atlas from {self.allow[self.client_address[0]]}")
+            note, err = self.store.add(data.get("repo"), data.get("text"), data.get("off_limits"), now, f"Left from Atlas's {self.allow[self.client_address[0]]}")
             self._json(200 if note else 400, note or {"error": err})
         elif m:
             ok = self.store.done(m.group(1), now)
@@ -213,6 +224,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--host", required=True, help="the Tailscale address to bind")
     parser.add_argument("--port", type=int, default=8788)
+    parser.add_argument("--house-url", default="", help="address of the house page, for the Back link")
     args = parser.parse_args(argv)
     if args.host in {"0.0.0.0", "::", ""}:
         print("refusing to bind every interface; use the Tailscale address", file=sys.stderr)
@@ -227,7 +239,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     store = Store(os.environ.get("LOCKKEEPER_NOTES_FILE", "lockkeeper-notes.jsonl"))
     host = f"{args.host}:{args.port}"
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(store, allow, lambda: {host}))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(store, allow, lambda: {host}, args.house_url))
     print(f"lockkeeper notes on http://{host} (notes only, starts nothing)")
     try:
         server.serve_forever()

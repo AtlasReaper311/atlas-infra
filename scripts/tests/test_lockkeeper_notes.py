@@ -50,12 +50,18 @@ class NotesTests(unittest.TestCase):
         self.assertEqual(self.call("POST", f"/notes/{made['id']}/done", {})[0], 404)
 
     def test_notes_are_stamped_by_the_service_not_the_body(self):
-        self.add(written_by="Written by Ramone", source="ramone")
+        self.add(written_by="Left from Ramone", source="ramone")
         note = self.call("GET", "/notes", headers={})[1]["notes"][0]
-        self.assertEqual(note["written_by"], "Written by Atlas from test Mac")
+        self.assertEqual(note["written_by"], "Left from Atlas's test Mac")
         h = dict(H, **{"X-Forwarded-For": "100.1.1.1"})
         self.call("POST", "/notes", {"repo": "a", "text": "b"}, headers=h)
-        self.assertTrue(all(n["written_by"] == "Written by Atlas from test Mac" for n in self.call("GET", "/notes", headers={})[1]["notes"]))
+        self.assertTrue(all(n["written_by"] == "Left from Atlas's test Mac" for n in self.call("GET", "/notes", headers={})[1]["notes"]))
+
+    def test_back_link_only_for_plain_web_addresses(self):
+        self.assertIn(b"Back to the house", ns.render_page("http://100.64.0.1:8787/"))
+        self.assertNotIn(b"Back to the house", ns.render_page("javascript:alert(1)"))
+        self.assertNotIn(b"Back to the house", ns.render_page('http://x/"><script>'))
+        self.assertNotIn(b"Back to the house", ns.render_page(""))
 
     def test_no_edit_or_delete(self):
         made = self.add()[1]
