@@ -19,6 +19,9 @@ NOTIFY_BASE_ENV = "LOCKKEEPER_NOTIFY_BASE"
 GITHUB_TOKEN_ENV = "LOCKKEEPER_GITHUB_TOKEN"
 DEFAULT_NOTIFY_BASE = "https://api.atlas-systems.uk"
 DEFAULT_OWNER = "AtlasReaper311"
+CREW_FILE_ENV = "LOCKKEEPER_CREW_FILE"
+CREW_URL_ENV = "LOCKKEEPER_CREW_URL"
+CREW_STALE_SECONDS = 300
 COVERAGE_URL = "https://raw.githubusercontent.com/AtlasReaper311/atlas-infra/main/policy/model-promotion-coverage.json"
 DEPLOY_TITLE = re.compile(r"^(Deployed|Deploy failed|Blocked)\b", re.IGNORECASE)
 
@@ -129,6 +132,69 @@ def model_coverage(data: Any) -> list[dict[str, Any]]:
     ]
 
 
+def _clean_name(value: Any, limit: int = 60) -> str:
+    """Keep a plain label only: no path separators, no control characters."""
+    text = re.sub(r"[\\/\x00-\x1f]+", " ", str(value or "")).strip()
+    return text[:limit]
+
+
+def crew_from_payload(data: Any, now: datetime.datetime) -> dict[str, Any]:
+    """Validate and shrink the state file the PC reader writes. Anything odd becomes "not available", never a guess."""
+    if not isinstance(data, dict) or data.get("schema") != 1:
+        return {"available": False, "reason": "unreadable"}
+    try:
+        written = datetime.datetime.fromisoformat(str(data.get("written_at")).replace("Z", "+00:00"))
+        if written.tzinfo is None:
+            written = written.replace(tzinfo=datetime.timezone.utc)
+    except ValueError:
+        return {"available": False, "reason": "unreadable"}
+    age = (now - written).total_seconds()
+    if age > CREW_STALE_SECONDS or age < -60:
+        return {"available": False, "reason": "stale", "written_at": str(data.get("written_at"))[:32]}
+    sessions = [
+        {"state": s.get("state"), "repo": _clean_name(s.get("repo"))}
+        for s in (data.get("sessions") if isinstance(data.get("sessions"), list) else [])[:4]
+        if isinstance(s, dict) and s.get("state") in {"busy", "idle"}
+    ]
+    jobs = data.get("jobs") if isinstance(data.get("jobs"), dict) else {}
+    rep = data.get("reporter") if isinstance(data.get("reporter"), dict) else {}
+    return {
+        "available": True,
+        "written_at": str(data.get("written_at"))[:32],
+        "sessions": sessions,
+        "jobs": {
+            "total": int(jobs.get("total") or 0) if str(jobs.get("total") or 0).isdigit() else 0,
+            "running": [_clean_name(n) for n in (jobs.get("running") or [])[:4] if isinstance(n, str)],
+            "failed": [_clean_name(n) for n in (jobs.get("failed") or [])[:6] if isinstance(n, str)],
+        },
+        "reporter": {"state": rep.get("state") if rep.get("state") in {"running", "idle", "not_scheduled"} else "not_scheduled"},
+    }
+
+
+def crew_state(env: dict[str, str], now: datetime.datetime, fetch: Fetcher | None = None) -> dict[str, Any]:
+    """Crew signals from the small reader on the PC. Either a local file, or Core's /api/crew over Tailscale (Forge)."""
+    path = env.get(CREW_FILE_ENV)
+    url = env.get(CREW_URL_ENV)
+    if path:
+        try:
+            with open(path, "rb") as handle:
+                raw = handle.read(65536)
+            return crew_from_payload(json.loads(raw.decode("utf-8")), now)
+        except FileNotFoundError:
+            return {"available": False, "reason": "no_file"}
+        except (OSError, ValueError):
+            return {"available": False, "reason": "unreadable"}
+    if url:
+        data = _safe(fetch or http_json, url.rstrip("/") + "/api/crew")
+        if not isinstance(data, dict):
+            return {"available": False, "reason": "pc_unreachable"}
+        if data.get("available") is not True:
+            return {"available": False, "reason": data.get("reason") if data.get("reason") in {"no_file", "stale", "unreadable", "not_configured"} else "stale"}
+        # Core already validated it; run it through the same shrinking, using a payload shape it understands.
+        return crew_from_payload({"schema": 1, "written_at": data.get("written_at"), "sessions": data.get("sessions"), "jobs": data.get("jobs"), "reporter": data.get("reporter")}, now)
+    return {"available": False, "reason": "not_configured"}
+
+
 _READER: dict[str, Any] = {}
 
 
@@ -154,6 +220,7 @@ def build_canal(fetch: Fetcher = http_json, env: dict[str, str] | None = None, n
     incidents = _safe(fetch, f"{base}/blackbox/incidents")
     coverage = _safe(fetch, COVERAGE_URL)
     pulls = (reader or _reader(token)).read(fetch, DEFAULT_OWNER, moment)
+    crew = crew_state(env, moment, fetch)
     stamp = moment.isoformat(timespec="seconds")
     clock = stamp[11:16]
     problem = pulls.get("problem")
@@ -173,6 +240,7 @@ def build_canal(fetch: Fetcher = http_json, env: dict[str, str] | None = None, n
         "deploys": deploy_events(recent),
         "incidents": incident_list(incidents),
         "models": model_coverage(coverage),
+        "crew": crew,
         "sources": {
             "estate_status": "ok" if status is not None else "fog",
             "drawer": "ok" if drawer is not None else "fog",
@@ -181,10 +249,10 @@ def build_canal(fetch: Fetcher = http_json, env: dict[str, str] | None = None, n
             "incidents": "ok" if incidents is not None else "fog",
             "models": "ok (declared coverage only)" if coverage is not None else "fog",
             "pull_requests": prs,
+            "crew": "ok (PC reader)" if crew.get("available") else f"fog: {crew.get('reason', 'unavailable')}",
         },
         "problems": [{"source": "github", "text": problem}] if problem else [],
         "not_connected": [
-            "Night Shift crew status (no engine repo or feed exists yet)",
             "Model eval run results (the eval harness is private and has no public feed; the page shows declared coverage only)",
             "Deploy workflow runs (deploys come from the atlas-notify feed, so a deploy it never saw is missing)",
         ],
