@@ -246,6 +246,35 @@ The lock house page is no longer one file. `scripts/lockkeeper/static/index.html
 
 Behaviour fixes in the same change: a failed refresh now shows one replaceable line (it no longer grows), phone pills wrap with a "More" button and a "More rooms below" cue, text scales on large screens, rooms, crew and crates can be reached with Tab and opened with Enter or Space, Escape closes a sheet, and the headline says "I cannot see the estate status" when the status is unreadable. A "House sees N of 4" pill lists each source the page can and cannot read, separate from whether the estate is fine.
 
+## Watchdog and updater (runs things, needs Atlas's approval before install)
+
+Two small programs keep the page running and current. They may touch only the house's own page unit or task (the name must start with `lockkeeper`, case-insensitive) and the house's own checkout. No token, no GitHub API, no provider, no estate service.
+
+**Watchdog** (`watchdog.py`, once a minute). Probes `/api/health`. It restarts the page only after 3 failed probes in a row, at most 3 times an hour, at least 3 minutes apart, then stops and records one "needs you" line until the hour has passed, so it cannot loop. After a restart it waits up to 60 seconds for an answer and records whether the page recovered. A page that answers but reports a `warn` or `bad` light is not restarted: a restart would not fix a full disk or a missing source.
+
+**Updater** (`updater.py`, every 15 minutes). `git fetch origin main`, then:
+
+1. Refuses (one "needs you" line per new commit) if the checkout has local changes, is not on `main`, or cannot fast-forward. It never discards anyone's work.
+2. Checks the new commit before switching, in a throw-away worktree: every `.py` file compiles, the Lockkeeper tests pass, and a trial copy of the server starts on a spare loopback port and serves `/api/health` and `/`. If any step fails the house stays where it is and that commit is skipped until a newer one arrives.
+3. Switches with `git merge --ff-only`, restarts the page, and waits for `/api/health` to report the new commit as its `version`.
+4. If the page does not come up on the new commit, it resets to the last commit that was answering, restarts, confirms, and records a rollback. If that also fails it records a loud failure and stops.
+
+Both share one lock, so they never act at the same moment. Both write plain-sentence lines to `repairs.jsonl` in the state folder. The page reads them into `/api/health` (`repairs`) and `/api/canal` (`house.repairs`), and the crew voice posts each once as Tick (a routine restart is labelled REPAIRED; a rollback or refusal is labelled STUCK). Neither program prints command output into the log, so no path or address can reach Discord.
+
+Without `--apply` both only print what they would do and change nothing.
+
+### Forge (systemd)
+
+`scripts/lockkeeper/systemd/install-forge-ops.sh`, run on Forge step by step. It installs a drop-in giving the page a state folder (`/var/lib/lockkeeper`) and the peer address, one sudoers rule (`atlas` may run only `systemctl restart lockkeeper.service` with no password), and two timers. Rollback lines are at the end of that file.
+
+### Core (Windows Task Scheduler)
+
+`scripts/lockkeeper/windows/install-ops.ps1 -ServerTask <task> -TailscaleIp <ip> -Install` creates `LockkeeperWatchdog` (every minute) and `LockkeeperUpdater` (every 15 minutes), both limited rights and hidden. Run without `-Install` first to see exactly what it would create. `-Remove` deletes only those two tasks. The page's own task name must start with `Lockkeeper`. The task restart is "end task, run task", so the page's start script must stop any older copy first (it already does). Set `LOCKKEEPER_PEER_URL=http://100.85.6.55:8787` in the page's environment on Core.
+
+### Not tested here
+
+The Python logic is tested against real git repositories and a simulated page (restart limits, cooldown, lock, rollback, refusal, dry run, name allow-list). `systemctl`, `sudo` and `schtasks` were not run from the build environment, so the first install on each machine should be the dry run, then one manual run with `--apply`.
+
 ## "Do this next" card
 
 `js/next.js` picks one thing from data the page already holds and says why. Fixed order, shown on the card: unreadable GitHub (says it cannot tell), then stuck things (a failed check, then the failed-jobs drawer), then what waits for Atlas, then drafts untouched for more than the dusty-shelf limit, then "Nothing needs doing". It never guesses a time and never claims "nothing is stuck" when the drawer cannot be read. "Show me" opens the same sheet a tap on the crate or shelf would.
@@ -253,3 +282,11 @@ Behaviour fixes in the same change: a failed refresh now shows one replaceable l
 ## TV mode
 
 Press **T**, use the "TV mode" pill, or open the page with `#tv`. It goes full screen, enlarges the text, hides the controls, and moves a slow camera toward rooms with real activity (a crew member working or asking, a change waiting for Atlas, a failed check), staying 28 seconds on each and showing the whole house when nothing is active. The page shifts a few pixels every minute and dims slightly so nothing sits on the same pixels. It adds no polling, runs at about 15 frames a second only while on, and asks the browser to keep the screen awake where it can. With reduced motion there is no camera, only the shift. Leave with Escape, T, or a double tap or click. Workers sliding between rooms are drawn with a fourth `charSVG` argument, `"walk"`, which the art file may use.
+
+## Health light and estate room
+
+The small lamp at the bottom left shows the house's own health from the `house` block inside `/api/canal` (green fine, amber "can't see something", red broken, grey "can't see"). A missing block shows grey, never green. The "Estate room" pill opens a sheet built from `/api/estate` (sites, services, PC, Forge, backups, each item with its state, age and source, plus the last repairs). It is fetched only when opened and a failed fetch says "I cannot see the estate". Backups show as "can't see" until a backup feed exists. The contract is `docs/lockkeeper/estate-health-contract.md`. This is a sheet, not a ninth room, so the 4 by 2 house stays as the art thread draws it.
+
+## Tap anyone and ask
+
+Tapping a crew member opens their sheet with a few plain question buttons (what are you doing, how do you know, can I trust what you show, plus role questions such as what is being tested, what updates are you carrying, which jobs are running). `js/ask.js` builds each answer from data the page already holds. It makes no requests, uses no model and invents nothing. When the data is unreadable the answer is "I can't see that right now. That is not the same as nothing happening."
