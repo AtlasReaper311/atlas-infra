@@ -1,0 +1,12 @@
+[Unit]
+Description=Lock house watchdog (restarts the page only if it stops answering)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=atlas
+StateDirectory=lockkeeper
+Environment=LOCKKEEPER_STATE_DIR=/var/lib/lockkeeper
+ExecStart=/usr/bin/python3 /home/atlas/atlas-infra/scripts/lockkeeper/watchdog.py --host 100.85.6.55 --port 8787 --systemd-unit lockkeeper --apply
+TimeoutStartSec=150
+PrivateTmp=true
