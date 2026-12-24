@@ -4,6 +4,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { readFileSync } from "node:fs";
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8791";
 let browser;
@@ -122,4 +123,30 @@ test("TV mode: T turns it on, Escape turns it off, the camera is off under reduc
   await page.waitForTimeout(300);
   assert.equal(await page.evaluate(() => document.body.classList.contains("tv")), false);
   await ctx.close();
+});
+
+test("memories: a repeated failing check is remembered from /api/days, and two days say nothing", async () => {
+  const example = readFileSync(new URL("../../../docs/lockkeeper/examples/days.json", import.meta.url), "utf8");
+  const run = async (body) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    await page.route("**/api/**", (r) => {
+      const u = r.request().url();
+      if (u.includes("/api/canal")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(model()) });
+      if (u.includes("/api/days")) return r.fulfill({ status: 200, contentType: "application/json", body });
+      return r.fulfill({ status: 404, body: "{}" });
+    });
+    await page.goto(BASE + "/", { waitUntil: "networkidle" });
+    await page.evaluate(() => sheetToday());
+    await page.waitForTimeout(600);
+    const text = await page.textContent("#sb");
+    await ctx.close();
+    return text;
+  };
+  assert.match(await run(example), /flaky e2e on atlas-notify has failed on 3 days in a row/);
+  const two = JSON.parse(example);
+  two.days = two.days.slice(0, 2);
+  const t2 = await run(JSON.stringify(two));
+  assert.doesNotMatch(t2, /in a row/);
+  assert.match(t2, /I start remembering at 3/);
 });

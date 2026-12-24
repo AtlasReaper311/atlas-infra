@@ -487,7 +487,7 @@ class CrewAndPageTests(unittest.TestCase):
         self.assertIn("if(reduce)return", days)
         self.assertIn("I will not make any up", days)
         self.assertNotIn("localStorage", days)  # nothing kept between visits
-        self.assertEqual(days.count("fetch("), 1)  # only the optional /api/days
+        self.assertEqual(days.count("fetch("), 0)  # history goes through memories.js getDays only
 
 
     def test_sound_is_off_by_default_soft_and_made_in_the_browser(self) -> None:
@@ -499,6 +499,17 @@ class CrewAndPageTests(unittest.TestCase):
         self.assertIn("sndSoft", boot)  # a new failure is one low note, not an alarm
         days = (Path(server.__file__).parent / "static" / "js" / "days.js").read_text(encoding="utf-8")
         self.assertIn("sndDone()", days)
+
+
+    def test_memories_are_true_recorded_facts_only(self) -> None:
+        mem = (Path(server.__file__).parent / "static" / "js" / "memories.js").read_text(encoding="utf-8")
+        self.assertIn("d.days.length<3", mem)  # fewer than 3 days says nothing
+        self.assertIn("x.complete===true", mem)  # comparisons use complete days only
+        self.assertIn("x.failed_checks_seen===0", mem)  # null is not 0
+        self.assertIn("I cannot read the house's history", mem)  # failed fetch is not "no history"
+        self.assertNotIn("localStorage", mem)
+        self.assertEqual(mem.count("fetch("), 1)
+        self.assertIn("api/days", mem)
 
 
 if __name__ == "__main__":
