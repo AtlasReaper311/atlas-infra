@@ -70,7 +70,7 @@ AVATAR_BASE = "https://raw.githubusercontent.com/AtlasReaper311/atlas-infra/main
 # Each member's colour is their coat colour in the lock house. Red is kept for "stuck".
 COLOURS = {"Quill": 0xA87BE0, "Sparks": 0x4A86E0, "Bumper": 0x5FCF86, "Tick": 0xFFD37A, "House alarm": 0xF5A623}
 RED = 0xE5484D
-LABELS = {"stuck": "\u26a0 STUCK", "needs": "\u25cf NEEDS YOU", "daily": "\u2600 DAILY LINE", "test": "\u2713 TEST", "sample": "\u2713 SAMPLE"}
+LABELS = {"stuck": "\u26a0 STUCK", "needs": "\u25cf NEEDS YOU", "daily": "\u2600 DAILY LINE", "repair": "\u2692 REPAIRED", "test": "\u2713 TEST", "sample": "\u2713 SAMPLE"}
 
 
 def dress(body: dict[str, Any], env: dict[str, str]) -> dict[str, Any]:
@@ -188,6 +188,13 @@ def events(canal: dict[str, Any]) -> list[dict[str, str]]:
         for name in jobs.get("failed") or []:
             when = (info.get(name) or {}).get("failed_at") or ""
             out.append({"key": f"job:{name}:{when}", "who": "tick", "text": job_text(name, info.get(name), datetime.datetime.now(datetime.timezone.utc))})
+    house = canal.get("house") if isinstance(canal.get("house"), dict) else {}
+    if house.get("state") == "bad":
+        out.append({"key": "house:bad", "who": "tick", "text": "the lock house's own self-check found a fault"})
+    for repair in (house.get("repairs") or [])[:5]:
+        if isinstance(repair, dict) and repair.get("id") and repair.get("kind") in {"restart", "restart_refused", "update", "rollback", "update_refused", "update_failed"}:
+            # The text is written by the watchdog and updater from fixed phrases. It carries no paths or addresses.
+            out.append({"key": f"{'repair' if repair.get('kind') in {'restart', 'update'} else 'repairfail'}:{str(repair['id'])[:24]}", "who": "tick", "text": str(repair.get("text") or "the house repaired itself")[:140].rstrip(".")})
     return out
 
 
@@ -216,10 +223,11 @@ def decide(canal: dict[str, Any], now: datetime.datetime, state: dict[str, Any],
     lines = [e["text"] for e in fresh[:6]]
     if len(fresh) > 6:
         lines.append(f"and {len(fresh) - 6} more")
-    stuck = any(not e["key"].startswith("you:") for e in fresh)
+    stuck = any(not e["key"].startswith(("you:", "repair:")) for e in fresh)
+    all_repairs = all(e["key"].startswith("repair:") for e in fresh)
     text = "; ".join(lines) + "."
     # Stuck wins the label and the red bar; a pure "needs you" keeps the member's own colour.
-    return {"username": VOICES[who], "content": text[:1800], "kind": "stuck" if stuck else "needs", "allowed_mentions": {"parse": []}}, st
+    return {"username": VOICES[who], "content": text[:1800], "kind": "stuck" if stuck else "repair" if all_repairs else "needs", "allowed_mentions": {"parse": []}}, st
 
 
 def greeting(now: datetime.datetime) -> str:

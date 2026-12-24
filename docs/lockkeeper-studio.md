@@ -207,6 +207,27 @@ The house page can show a "Leave a note" link: start the house server with `--no
 
 The house server reads the same log read only (`LOCKKEEPER_NOTES_FILE`, `/api/notes`, open notes only, at most 50). A letter appears on the workshop wall when notes are waiting, with an amber R when one came from Ramone. Tap the workshop to read them (text only). If the notes list cannot be read the sheet says so and does not claim there are none.
 
+## Estate room and health light (read only)
+
+Two more GET endpoints, with the full contract and example payloads in `docs/lockkeeper/estate-health-contract.md` and `docs/lockkeeper/examples/`.
+
+- `/api/estate`: live sites, services, the PC, Forge and backups. Sources, all already readable today: the public status API (`/v1/stats`), atlas-notify (`/notify/status`), the public PC telemetry feed (`/specular`, only `online` and `last_seen`), the crew reader, and the other lock house's `/api/health`. Anything unreadable, malformed or stale is `unknown` ("can't see"), never fine. No hostnames, addresses, paths, people, health or money values are copied; detail text is built from fixed phrases.
+- `/api/health`: the one health light. It combines each source's age and last error (a ledger wrapped around the page's own reads), the crew feed, a disk write test, and a page load through the real server. `/api/canal` also carries `house: {state, label, repairs}`.
+
+Not connected, listed on the payload: **backups**. No backup run records itself anywhere readable (the repository's backup audit is fixture-only), so the Backups group is always `unknown` until one does. Forge is read through its own lock house page, so it needs the peer address below.
+
+### Self-test
+
+The server runs a self-test 20 seconds after start and then once an hour (`--selftest-interval` seconds). It forces a fresh read of every source (this spends a few GitHub calls from the page's existing hourly budget), writes a small probe file in the state folder and reads it back, loads `/` through its own socket, and saves `selftest.json`. Light: `ok`, `warn` (something cannot be seen, or the crew feed is unavailable), `bad` (disk write or page load failed, a source failed three times in a row, or the self-test has not run for three intervals), `unknown` (no self-test finished yet).
+
+Environment:
+
+- `LOCKKEEPER_STATE_DIR`: where `selftest.json` and `repairs.jsonl` live. Default `%LOCALAPPDATA%\lockkeeper` on Windows and `~/.local/state/lockkeeper` elsewhere. Never inside the checkout.
+- `LOCKKEEPER_PEER_URL`: the other house, for example `http://100.85.6.55:8787` on Core and `http://100.114.117.61:8787` on Forge. Without it the other house shows as `unknown`, "no peer address configured".
+- `LOCKKEEPER_ROLE`: `core` (default) or `forge`. Only changes which group holds this page and which holds the peer.
+
+The crew voice posts when the house itself is `bad` and for each recorded repair, once each, as Tick. A routine restart is labelled REPAIRED, a rollback or refusal is labelled STUCK.
+
 ## Lock house file layout (page split)
 
 The lock house page is no longer one file. `scripts/lockkeeper/static/index.html` holds only the markup and script tags. The server serves a fixed whitelist of files under `/static/` (`house.css` and `js/*.js`); any other name returns 404. The content security policy now allows `'self'` for scripts and styles, still with no external hosts.

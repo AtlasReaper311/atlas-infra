@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "state": "unknown",
+  "label": "The house has not checked itself yet",
+  "checked_at": "2026-12-24T19:40:00+00:00",
+  "uptime_seconds": 0,
+  "version": null,
+  "selftest": {
+    "ran_at": null,
+    "age_seconds": null,
+    "interval_seconds": 3600
+  },
+  "checks": [
+    {
+      "id": "source:estate_status",
+      "state": "ok",
+      "detail": "answering",
+      "age_seconds": 0
+    },
+    {
+      "id": "selftest",
+      "state": "unknown",
+      "detail": "no self-test has finished yet",
+      "age_seconds": null
+    }
+  ],
+  "repairs": []
+}

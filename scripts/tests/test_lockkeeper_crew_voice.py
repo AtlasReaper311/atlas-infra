@@ -196,5 +196,46 @@ class VoiceTests(unittest.TestCase):
         self.assertIn("Nightly check failed at 03:46, runs again at 03:45", text)
 
 
+class HouseEventTests(unittest.TestCase):
+    def house(self, state="ok", repairs=()):
+        c = canal()
+        c["house"] = {"state": state, "repairs": list(repairs)}
+        return c
+
+    def test_healthy_house_is_silent(self):
+        self.assertIsNone(cv.decide(self.house(), NOON, OLD)[0])
+
+    def test_bad_house_posts_once_as_stuck(self):
+        m, st = cv.decide(self.house("bad"), NOON, OLD)
+        self.assertEqual((m["username"], m["kind"]), ("Tick", "stuck"))
+        self.assertIsNone(cv.decide(self.house("bad"), NOON, st)[0])
+
+    def test_warn_and_unknown_do_not_post(self):
+        for state in ("warn", "unknown"):
+            self.assertIsNone(cv.decide(self.house(state), NOON, OLD)[0])
+
+    def test_routine_restart_is_labelled_repaired_not_stuck(self):
+        r = {"id": "r1", "kind": "restart", "text": "The page stopped answering, so the watchdog restarted it."}
+        m, st = cv.decide(self.house(repairs=[r]), NOON, OLD)
+        self.assertEqual(m["kind"], "repair")
+        self.assertIn("watchdog restarted it", m["content"])
+        self.assertIsNone(cv.decide(self.house(repairs=[r]), NOON, st)[0])
+
+    def test_rollback_and_refusals_are_stuck(self):
+        for kind in ("rollback", "restart_refused", "update_failed", "update_refused"):
+            r = {"id": "x" + kind, "kind": kind, "text": "Something went back."}
+            m, _ = cv.decide(self.house(repairs=[r]), NOON, OLD)
+            self.assertEqual(m["kind"], "stuck", kind)
+
+    def test_unknown_repair_kinds_and_missing_ids_are_ignored(self):
+        rows = [{"id": "a", "kind": "format_disk", "text": "x"}, {"kind": "restart", "text": "no id"}, "junk"]
+        self.assertIsNone(cv.decide(self.house(repairs=rows), NOON, OLD)[0])
+
+    def test_embed_label_for_repair(self):
+        body = cv.dress({"username": "Tick", "content": "Restarted.", "kind": "repair"}, {})
+        self.assertIn("REPAIRED", body["embeds"][0]["title"])
+        self.assertNotEqual(body["embeds"][0]["color"], cv.RED)
+
+
 if __name__ == "__main__":
     unittest.main()
