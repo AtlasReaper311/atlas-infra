@@ -46,6 +46,7 @@ class GitHubReader:
         self.budget = BUDGET_TOKEN if token else BUDGET_ANON
         self.ttl = TTL_TOKEN if token else TTL_ANON
         self.problem: str | None = None
+        self.last_open = 0
 
     def _get(self, fetch: Fetcher, url: str) -> Any | None:
         """GET one URL. A rejected token or exhausted limit is remembered with a plain reason."""
@@ -99,6 +100,11 @@ class GitHubReader:
         open_items = self._search(fetch, f"user:{owner} is:pr is:open")
         if open_items is None:
             return {"boats": [], "ok": False, "looked_at": 0, "total_open": 0, "problem": self.problem}
+        if not open_items and self.last_open >= 3:
+            # A list that was long a minute ago and is empty now is far more likely a bad read than a clean slate.
+            self.problem = "GitHub returned no open changes, which looks wrong, so I am treating it as unreadable."
+            return {"boats": [], "ok": False, "looked_at": 0, "total_open": 0, "problem": self.problem}
+        self.last_open = len(open_items)
         since = (now - datetime.timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
         merged_items = self._search(fetch, f"user:{owner} is:pr is:merged merged:>={since}") or []
 
