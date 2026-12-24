@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import os
 import sys
 import tempfile
 import threading
 import unittest
 import urllib.error
+import urllib.parse
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -272,7 +272,7 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(p["version"], "abc1234")
         self.assertEqual(p["uptime_seconds"], 7200)
         ids = {c["id"] for c in p["checks"]}
-        self.assertTrue({"source:estate_status", "source:drawer", "selftest", "disk_write", "page_load", "crew_feed"} <= ids)
+        self.assertLessEqual({"source:estate_status", "source:drawer", "selftest", "disk_write", "page_load", "crew_feed"}, ids)
 
     def test_one_failing_source_is_warn_then_bad_after_three(self) -> None:
         self.selftest()
@@ -382,7 +382,7 @@ class EndToEndTests(unittest.TestCase):
         def fetch(url, headers):
             if url.endswith("/api/crew"):
                 return {"available": False, "reason": "stale"}
-            if "api.github.com" in url:
+            if urllib.parse.urlparse(url).hostname == "api.github.com":
                 return {"items": []}
             if "model-promotion" in url:
                 return {"capabilities": []}

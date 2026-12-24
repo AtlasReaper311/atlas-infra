@@ -17,6 +17,7 @@ Nothing here controls anything. The state folder holds only `selftest.json` and 
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import json
 import os
@@ -152,10 +153,8 @@ def disk_check(directory: Path, now: datetime.datetime) -> dict[str, Any]:
                 handle.write(token)
             read_back = Path(name).read_text(encoding="utf-8")
         finally:
-            try:
-                os.unlink(name)
-            except OSError:
-                pass
+            with contextlib.suppress(OSError):
+                os.unlink(name)  # the probe file may already be gone; either way nothing is left behind
         if read_back != token:
             return {"id": "disk_write", "state": "bad", "detail": "wrote a file but read back something else", "age_seconds": 0}
         return {"id": "disk_write", "state": "ok", "detail": "can write and read its state folder", "age_seconds": 0}
