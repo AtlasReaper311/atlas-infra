@@ -28,7 +28,7 @@ async function sheetToday(){
  tr.forEach(([a,b])=>rows.push(rowEl("Trophy: "+a,b,["true now","b-real"])));
  rows.push(rowEl("Memories","This page keeps nothing between visits, so it cannot remember past days yet. I will not make any up.",["not kept","b-guess"]));
  openSheet("Today in the house","Counted from what the house can see right now. Merged means in main, not always live.",rows);
- try{const r=await fetch("api/days");if(r.ok){const d=await r.json();if(d&&Array.isArray(d.days)&&$("#st").textContent==="Today in the house"){const m=rows.findIndex(x=>x.textContent.startsWith("Memories"));const extra=d.days.slice(0,14).map(x=>rowEl(String(x.date||""),(x.merged!=null?x.merged+" merged":"merged not recorded")+(x.failed!=null?", "+x.failed+" failed":""),["kept","b-real"]));rows.splice(m,1,rowEl("Past days","Kept by the house server.",["kept","b-real"]),...extra);$("#sb").replaceChildren(...rows);}}}catch(e){}
+ const d=await getDays();if($("#sheet").classList.contains("open")&&$("#st").textContent==="Today in the house"){const m=rows.findIndex(x=>x.textContent.startsWith("Memories"));rows.splice(m,1,...memoryRows(d));$("#sb").replaceChildren(...rows);}
 }
 /* Fireworks: one short burst on a canvas when a change really moves to merged while the page is open. */
 function fireworks(){
