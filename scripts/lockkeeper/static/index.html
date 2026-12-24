@@ -113,10 +113,21 @@ function whyText(b,stage){
  if(b.checks==="green")return b.routine?"Passed its checks. A routine update waiting to merge.":"Passed its checks.";
  if(b.checks_failed)return "I could not look up its checks just now. That does not mean they failed.";
  return "I have not looked at its checks yet. That is not the same as passing.";}
+/* "What is this, and is it safe?" Built only from facts GitHub gave: size, checks, author, branch. Title is shown as text, never read for meaning. */
+function sizeWord(f){if(!f||f.additions==null||f.deletions==null)return null;const n=f.additions+f.deletions,fl=f.files==null?0:f.files;return n<=20&&fl<=3?"tiny":n<=150&&fl<=8?"small":n<=500&&fl<=20?"medium":"large";}
+function noteFor(b,stage){
+ const f=b.facts,sw=sizeWord(f),L=[];
+ L.push(b.routine?"A routine update from a bot (for example a dependency bump).":b.author?"Opened by "+String(b.author).replace(/[^A-Za-z0-9._\[\]-]/g,"")+".":"I cannot see who opened it.");
+ if(sw)L.push(`Size: ${sw}, ${f.files==null?"?":f.files} file${f.files===1?"":"s"}, +${f.additions} and -${f.deletions} lines.`);else if(stage!=="shipped")L.push("I could not read its size, so I cannot say how big it is.");
+ if(f&&f.base)L.push("It targets "+f.base+(f.base==="main"?", the main branch (merged is not the same as live).":"."));
+ if(f&&f.from_fork===true)L.push("It comes from a fork, so treat it with more care.");
+ L.push(b.checks==="green"?"Its automatic checks passed.":b.checks==="red"?"A check failed.":b.checks==="approval"?"Its checks have not run: GitHub is waiting for your approval.":b.checks==="pending"?"Its checks are still running.":"I have not seen its checks.");
+ L.push("This does not show that the code is correct or safe to run. Passing checks only means the tests that exist did not object."+(sw==="large"?" It is large, so read it before saying yes.":""));
+ return L.join(" ");}
 function cratesFrom(m){const out=[];
  for(const b of (m.boats||[])){let stage;
   if(b.stage==="shipped")stage="shipped";else if(b.stage==="waiting")stage="open";else if(isNeed(b))stage="yours";else if(b.checks==="red"&&!b.routine)stage="failed";else stage="checking";
-  out.push({id:b.repo+"#"+b.number,repo:b.repo,n:b.number,t:plainTitle(b),title:b.title,area:areaOf(b.repo),stage,routine:!!b.routine,checks:b.checks,url:safeUrl(b.url),why:whyText(b,stage),at:b.merged_at||b.updated_at||""});}
+  out.push({id:b.repo+"#"+b.number,repo:b.repo,n:b.number,t:plainTitle(b),title:b.title,area:areaOf(b.repo),stage,routine:!!b.routine,checks:b.checks,url:safeUrl(b.url),why:whyText(b,stage),note:noteFor(b,stage),at:b.merged_at||b.updated_at||""});}
  out.sort((a,b)=>(a.routine-b.routine)||String(b.at).localeCompare(String(a.at)));return out;}
 function crewFrom(m){const d={},fog=[],src=m.sources||{},pl=n=>n+" "+(n===1?"change":"changes");
  ghFog=String(src.pull_requests||"").startsWith("fog");
@@ -447,7 +458,7 @@ function pickWorker(id){const w=WK.find(x=>x.c.id===id),c=w.c,rn=ROOMS.find(r=>r
  const rows=[rowEl("Right now",w.state==="fog"?crewNote()||"I cannot see this right now. That is not the same as resting.":`${c.name} ${w.line}.`),rowEl("Where",w.state==="fog"?"In their own room, greyed out, because I cannot see them.":`In the ${rn}.`),rowEl("Where the signal comes from",c.why,badge)];
  openSheet(c.name,c.job,rows);}
 function pickCrate(id){const c=crates.find(x=>x.id===id);if(!c)return;
- openSheet(c.t,`${c.repo} #${c.n}`,[rowEl("Where it is",STAGE_WORDS[c.stage]+"."),rowEl("Why",c.why),...(c.url?[rowEl("Open it",c.url,0,btn(c.url,"Open on GitHub"))]:[])]);}
+ openSheet(c.t,`${c.repo} #${c.n}`,[rowEl("Where it is",STAGE_WORDS[c.stage]+"."),rowEl("Why",c.why),rowEl("What is this, and is it safe?",c.note),...(c.url?[rowEl("Open it",c.url,0,btn(c.url,"Open on GitHub"))]:[])]);}
 function pickRoom(id){const plan=workerPlan(),counts={};crates.forEach(c=>{const r=STAGE_ROOM[c.stage];counts[r]=(counts[r]||0)+1;});const r=ROOMS.find(x=>x.id===id),blind=allFog||ghFog;
  if(id==="office"){const ys=crates.filter(c=>c.stage==="yours");
   if(blind){openSheet("Atlas's office","I cannot see your list",[rowEl("Cannot see","I could not read GitHub, so I cannot say whether anything is waiting for you. That is not the same as nothing waiting.")]);return;}

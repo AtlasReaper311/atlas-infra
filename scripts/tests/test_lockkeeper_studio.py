@@ -60,7 +60,7 @@ def fake_fetch(checks_state: str = "success", down: set[str] | None = None, open
         if "search/issues" in url:
             return {"items": merged if "is%3Amerged" in url else opened}
         if "/pulls/" in url:
-            return {"head": {"sha": "abcdef1234"}}
+            return {"head": {"sha": "abcdef1234", "repo": {"fork": False}}, "base": {"ref": "main"}, "changed_files": 3, "additions": 40, "deletions": 5}
         if "/actions/runs" in url:
             return {"workflow_runs": [{"status": "completed", "conclusion": "success" if checks_state == "success" else "failure"}]}
         if url.endswith("/status"):
@@ -297,6 +297,23 @@ class ServerTests(unittest.TestCase):
 
     def test_refuses_all_interfaces_by_default(self) -> None:
         self.assertEqual(server.main(["--host", "0.0.0.0"]), 2)
+
+
+class CrateNoteTests(unittest.TestCase):
+    def test_boats_carry_size_author_and_branch_facts_only(self):
+        data = canal(fake_fetch())
+        real = [b for b in data["boats"] if b["stage"] != "shipped" and not b["draft"]]
+        self.assertTrue(real)
+        f = real[0]["facts"]
+        self.assertEqual((f["files"], f["additions"], f["deletions"], f["base"], f["from_fork"]), (3, 40, 5, "main", False))
+        self.assertIn("author", real[0])
+        self.assertEqual(set(f), {"files", "additions", "deletions", "base", "from_fork"})
+
+    def test_page_note_never_claims_safe(self):
+        html = (__import__("pathlib").Path(spine.__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("What is this, and is it safe?", html)
+        self.assertIn("does not show that the code is correct or safe to run", html)
+        self.assertNotIn("is safe to merge", html)
 
 
 class CrewAndPageTests(unittest.TestCase):

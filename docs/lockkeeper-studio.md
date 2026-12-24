@@ -161,3 +161,7 @@ Core steps (PowerShell, as SPECULAR-CORE\xboxa in a signed-in session, since DPA
 Gaming Mode is read from the files Core already writes: `G:\Gaming mode\_state\AI-Stack-Control-state.json` and `L:\ramone-voice\logs\ramone-gaming-mode.lock`. While either exists, nothing is posted; the next run afterwards sends one grouped catch-up. Set `LOCKKEEPER_GAMING_FILES` (separated by `;`) to change them. To switch off: remove the scheduled task.
 
 A failed job is reported with when it failed and when it runs again, for example "Nightly check failed at 03:46, runs again at 03:45", so an old failure does not look current. The reader takes the times from the job list (`last_run_at` and `next_run_at` style fields); if they are missing the text leaves them out.
+
+### "What is this, and is it safe?" crate notes
+
+Each crate sheet has a note built only from facts GitHub gave: who opened it, how big it is (files and lines, from the pull request itself), which branch it targets, whether it comes from a fork, and its check state. No model words it, so there is nothing to label. The title is shown as text and never read for meaning. The note always ends with "This does not show that the code is correct or safe to run", and adds "read it before saying yes" for large changes. If the size cannot be read it says so. File names are not read yet because that costs an extra GitHub call per change.

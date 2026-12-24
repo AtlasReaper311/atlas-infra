@@ -82,6 +82,7 @@ class GitHubReader:
         self.problem: str | None = None
         self.last_open = 0
         self.fallback_repos: set[str] = set()
+        self.stats: dict[str, dict[str, Any]] = {}
 
     def _get(self, fetch: Fetcher, url: str) -> Any | None:
         return self._try(fetch, url)[0]
@@ -133,6 +134,14 @@ class GitHubReader:
             return (hit["checks"], hit["partial"], hit["looked"]) if hit else ("unknown", False, "skipped")
         pull = self._get(fetch, (item.get("pull_request") or {}).get("url", ""))
         sha = ((pull or {}).get("head") or {}).get("sha")
+        if isinstance(pull, dict):
+            self.stats[key] = {
+                "files": pull.get("changed_files") if isinstance(pull.get("changed_files"), int) else None,
+                "additions": pull.get("additions") if isinstance(pull.get("additions"), int) else None,
+                "deletions": pull.get("deletions") if isinstance(pull.get("deletions"), int) else None,
+                "base": str((pull.get("base") or {}).get("ref", ""))[:40],
+                "from_fork": bool(((pull.get("head") or {}).get("repo") or {}).get("fork")) if (pull.get("head") or {}).get("repo") else None,
+            }
         repo_api = item["repository_url"]
         checks, partial, looked = "unknown", False, "failed"
         if sha:
@@ -183,6 +192,7 @@ class GitHubReader:
             boat["checks_partial"] = partial
             boat["checks_seen"] = seen == "looked"
             boat["checks_failed"] = seen == "failed"
+            boat["facts"] = self.stats.get(f"{i['repository_url']}#{i['number']}")
             boats.append(boat)
         for i in merged_items:
             boats.append(self._boat(i, "green", merged=True))
@@ -200,5 +210,7 @@ class GitHubReader:
             "url": i.get("html_url"), "routine": is_routine(login, title), "draft": draft,
             "checks": checks, "stage": stage_for(draft, merged, checks),
             "updated_at": i.get("updated_at"),
+            "author": login[:40],
+            "created_at": i.get("created_at"),
             "merged_at": ((i.get("pull_request") or {}).get("merged_at") or i.get("closed_at")) if merged else None,
         }
