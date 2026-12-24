@@ -62,12 +62,14 @@ Try the scenarios without any server: open `index.html` with `#demoquiet`, `#dem
 
 ## GitHub token (optional, read only)
 
-Fine-grained tokens can read check results through the "Checks" permission.
+Fine-grained tokens do not offer a "Checks" permission on the token page, so the page reads check state from Actions runs and commit statuses instead.
 
 1. GitHub, profile photo, Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token.
 2. Name: `lockkeeper-read`. Resource owner: AtlasReaper311. Expiration: 90 days.
 3. Repository access: All repositories (so private and new repositories appear).
-4. Repository permissions, set to Read-only: Pull requests, Checks. Metadata (read) is added automatically. Leave everything else at No access.
+4. Repository permissions, set to Read-only: Pull requests, Actions, Commit statuses. Metadata (read) is added automatically. Leave everything else at No access.
 5. Generate token, then enter it on Core through a hidden prompt, never into a file in the repository or into chat.
+
+Where the page cannot see check runs (private repositories), it uses Actions workflow runs for the head commit plus the combined commit status, and says on the boat that checks from outside apps (for example CodeQL default setup) are not seen. Nothing seen at all is shown as unknown, never green. Public repositories still use check runs directly.
 
 The search call needs no extra permission beyond access to the repositories. When the token expires or is revoked the page shows fog with the reason ("The GitHub token was rejected. It has probably expired or been revoked.") instead of guessing.
