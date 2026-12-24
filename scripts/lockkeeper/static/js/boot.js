@@ -28,7 +28,7 @@ function init(){const p=$("#pills");
  build();partsInit();tvInit();
  const h=(location.hash||"").slice(1);
  if(h.startsWith("demo")){startDemo((/^demo-?(quiet|normal|busy|empty|fog|storm)/.exec(h)||[])[1]||"normal");}
- else{live();setInterval(live,60000);}
+ else{live();setInterval(live,60000);focusInit();}
 setPhase();setInterval(setPhase,60000);
  let rt;new ResizeObserver(()=>{const s=$("#stage"),z=s.clientWidth+"x"+(vert?innerHeight:s.clientHeight);if(z===SIZE)return;SIZE=z;clearTimeout(rt);rt=setTimeout(()=>{const at=partAt;build();if(vert&&at>=0){partAt=-1;const st=$("#stage");st.scrollLeft=(PARTS[at][1]-VIEW.x)*UNIT-st.clientWidth/2;markPart();}},150);}).observe($("#stage"));}
 init();

@@ -36,7 +36,7 @@ SECURITY_HEADERS = {
 
 STATIC_FILES = {
     "house.css": "text/css; charset=utf-8",
-    **{f"js/{n}.js": "text/javascript; charset=utf-8" for n in ("core", "data", "sky", "layout", "characters", "crew", "ramone", "cast", "posters", "house", "weather", "art", "scene", "words", "next", "estate", "ask", "days", "memories", "sheets", "tv", "boot")},
+    **{f"js/{n}.js": "text/javascript; charset=utf-8" for n in ("core", "data", "sky", "layout", "characters", "crew", "ramone", "cast", "posters", "house", "weather", "art", "scene", "words", "next", "estate", "ask", "days", "memories", "focus", "sheets", "tv", "boot")},
 }
 
 
@@ -55,6 +55,48 @@ def notes_state(env: dict[str, str]) -> dict[str, Any]:
         return {"available": False, "reason": "unreadable"}
     keep = ("id", "repo", "text", "off_limits", "written_by", "by", "created_at")
     return {"available": True, "notes": [{k: n.get(k) for k in keep} for n in notes[-50:]]}
+
+
+FOCUS_ROOMS = ("workshop", "testing", "parcels", "break", "office", "report", "lookout", "night", "dock", "ramone")
+FOCUS_MAX_AGE = 90
+
+
+def focus_state(env: dict[str, str], now: datetime.datetime | None = None) -> dict[str, Any]:
+    """Which room Ramone is describing right now. Read only: it opens one small JSON file written by Ramone's side.
+
+    configured says whether this server is set up for it at all (Forge simply reports false). active is decided here,
+    so the page needs no clock of its own: the room is known, the file is fresh (90 seconds) and not past expires_at.
+    No free text is passed on. The page words its own caption from the room."""
+    path = env.get("LOCKKEEPER_FOCUS_FILE", "")
+    if not path:
+        return {"schema": 1, "configured": False, "active": False, "room": None}
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    out: dict[str, Any] = {"schema": 1, "configured": True, "active": False, "room": None}
+    try:
+        with open(path, encoding="utf-8") as fh:
+            raw = fh.read(4096)
+        data = json.loads(raw)
+        room = data.get("room")
+        set_at = datetime.datetime.fromisoformat(str(data.get("set_at")).replace("Z", "+00:00"))
+        expires = datetime.datetime.fromisoformat(str(data.get("expires_at")).replace("Z", "+00:00"))
+        if set_at.tzinfo is None or expires.tzinfo is None:
+            raise ValueError("naive time")
+    except FileNotFoundError:
+        out["reason"] = "no_focus"
+        return out
+    except (OSError, ValueError, TypeError, AttributeError):
+        out["reason"] = "unreadable"
+        return out
+    age = (now - set_at).total_seconds()
+    if room not in FOCUS_ROOMS:
+        out["reason"] = "unknown_room"
+    elif age < -5 or age > FOCUS_MAX_AGE:
+        out["reason"] = "stale"
+    elif expires <= now:
+        out["reason"] = "expired"
+    else:
+        out.update({"active": True, "room": room, "age_seconds": int(max(age, 0)), "expires_in": int((expires - now).total_seconds()), "source": "ramone"})
+    return out
 
 
 def notes_link(notes_url: str) -> str:
@@ -92,6 +134,8 @@ def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "", ho
                 # Pick the whitelisted entry itself, so the request text never becomes part of a file path.
                 entry = next(n for n in STATIC_FILES if n == path[len("/static/"):])
                 self._send(200, (STATIC / entry).read_bytes(), STATIC_FILES[entry])
+            elif path == "/api/focus":
+                self._send(200, json.dumps(focus_state(os.environ)).encode("utf-8"), "application/json")
             elif path == "/api/notes":
                 self._send(200, json.dumps(notes_state(os.environ)).encode("utf-8"), "application/json")
             elif path == "/api/weather":
