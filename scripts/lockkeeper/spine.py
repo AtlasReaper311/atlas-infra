@@ -158,7 +158,7 @@ def build_canal(fetch: Fetcher = http_json, env: dict[str, str] | None = None, n
     clock = stamp[11:16]
     problem = pulls.get("problem")
     prs = ("fog: " + problem if problem else "fog") if not pulls["ok"] else (
-        f"ok, checks looked at for {pulls['looked_at']} of {pulls['total_open']} open"
+        f"ok, checks looked up for {pulls['looked_at']} of {pulls['total_open']} open changes ({pulls.get('drafts', 0)} drafts skipped)"
         + ("" if token else ", public repositories only")
         + (f". Note: {problem}" if problem else "")
     )

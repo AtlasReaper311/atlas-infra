@@ -152,7 +152,8 @@ class CanalTests(unittest.TestCase):
         unknown = [b for b in c["boats"] if b["checks"] == "unknown"]
         self.assertGreater(len(unknown), 0)
         self.assertTrue(all(b["stage"] == "checking" for b in unknown))
-        self.assertIn("of 60 open", c["sources"]["pull_requests"])
+        self.assertIn("of 60 open changes", c["sources"]["pull_requests"])
+        self.assertTrue(all(b["checks_seen"] is False for b in unknown))
 
     def test_people_are_checked_before_routine_updates(self) -> None:
         many = [item(100 + n, login="dependabot[bot]", title="Bump y") for n in range(60)] + [item(7)]
@@ -193,6 +194,8 @@ class CanalTests(unittest.TestCase):
         c = canal(fetch)
         one = next(b for b in c["boats"] if b["number"] == 5)
         self.assertEqual((one["checks"], one["stage"]), ("unknown", "checking"))
+        self.assertTrue(one["checks_seen"])
+        self.assertIn("looked up for 1 of 1 open changes (0 drafts skipped)", c["sources"]["pull_requests"])
 
     def test_expired_token_is_fog_with_a_clear_reason(self) -> None:
         def fetch(url: str, headers: dict[str, str]):

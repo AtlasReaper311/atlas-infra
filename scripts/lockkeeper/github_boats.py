@@ -103,15 +103,15 @@ class GitHubReader:
         data = self._get(fetch, f"https://api.github.com/search/issues?{qs}")
         return data.get("items") or [] if isinstance(data, dict) else None
 
-    def _checks(self, fetch: Fetcher, item: dict[str, Any]) -> tuple[str, bool]:
-        """Return (checks, partial). partial means only Actions runs and commit statuses were visible."""
+    def _checks(self, fetch: Fetcher, item: dict[str, Any]) -> tuple[str, bool, bool]:
+        """Return (checks, partial, looked). partial: only Actions runs and statuses were visible. looked: a lookup really ran."""
         key = f"{item['repository_url']}#{item['number']}"
         hit = self.cache.get(key)
         now = self.clock()
         if hit and now - hit["at"] < self.ttl and hit["updated"] == item.get("updated_at"):
-            return hit["checks"], hit["partial"]
+            return hit["checks"], hit["partial"], True
         if not self._spend(2):
-            return (hit["checks"], hit["partial"]) if hit else ("unknown", False)
+            return (hit["checks"], hit["partial"], True) if hit else ("unknown", False, False)
         pull = self._get(fetch, (item.get("pull_request") or {}).get("url", ""))
         sha = ((pull or {}).get("head") or {}).get("sha")
         repo_api = item["repository_url"]
@@ -128,7 +128,7 @@ class GitHubReader:
             else:
                 checks = summarise_checks(runs, None)
         self.cache[key] = {"at": now, "updated": item.get("updated_at"), "checks": checks, "partial": partial}
-        return checks, partial
+        return checks, partial, True
 
     def read(self, fetch: Fetcher, owner: str, now: datetime.datetime) -> dict[str, Any]:
         """Return {boats, ok, looked_at, total_open, problem}. ok is False when GitHub was unreadable."""
@@ -152,14 +152,15 @@ class GitHubReader:
         looked_up = {id(i): self._checks(fetch, i) for i in order}
         boats = []
         for i in open_items:
-            c, partial = ("unknown", False) if i.get("draft") else looked_up.get(id(i), ("unknown", False))
+            c, partial, seen = ("unknown", False, False) if i.get("draft") else looked_up.get(id(i), ("unknown", False, False))
             boat = self._boat(i, c, merged=False)
             boat["checks_partial"] = partial
+            boat["checks_seen"] = seen
             boats.append(boat)
         for i in merged_items:
             boats.append(self._boat(i, "green", merged=True))
-        looked = sum(1 for i in order if looked_up[id(i)][0] != "unknown")
-        return {"boats": boats, "ok": True, "looked_at": looked, "total_open": len(order), "problem": self.problem}
+        looked = sum(1 for i in order if looked_up[id(i)][2])
+        return {"boats": boats, "ok": True, "looked_at": looked, "total_open": len(order), "drafts": len(open_items) - len(order), "problem": self.problem}
 
     @staticmethod
     def _boat(i: dict[str, Any], checks: str, merged: bool) -> dict[str, Any]:
