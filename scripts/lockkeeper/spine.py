@@ -19,10 +19,8 @@ NOTIFY_BASE_ENV = "LOCKKEEPER_NOTIFY_BASE"
 GITHUB_TOKEN_ENV = "LOCKKEEPER_GITHUB_TOKEN"
 DEFAULT_NOTIFY_BASE = "https://api.atlas-systems.uk"
 DEFAULT_OWNER = "AtlasReaper311"
-MAX_PULLS = 30
 COVERAGE_URL = "https://raw.githubusercontent.com/AtlasReaper311/atlas-infra/main/policy/model-promotion-coverage.json"
 DEPLOY_TITLE = re.compile(r"^(Deployed|Deploy failed|Blocked)\b", re.IGNORECASE)
-LOCKS = ("queue", "build", "checks", "merge", "deploy")
 
 Fetcher = Callable[[str, dict[str, str]], Any]
 
@@ -52,19 +50,6 @@ def weather(status: dict[str, Any] | None) -> dict[str, str]:
     return {"kind": kind, "label": label, "detail": "; ".join(str(r) for r in reasons)[:300], "source": "atlas-notify /notify/status"}
 
 
-def classify_pull(pull: dict[str, Any], checks: str) -> str:
-    """Return the lock a pull request sits in. checks is green, red, pending or unknown."""
-    if pull.get("merged_at"):
-        return "sea"
-    if pull.get("draft"):
-        return "queue"
-    if checks == "green":
-        return "merge"
-    if checks in {"red", "pending", "unknown"}:
-        return "checks"
-    return "checks"
-
-
 def summarise_checks(check_runs: Any, combined: Any) -> str:
     """Fold check runs and legacy statuses into green, red, pending or unknown."""
     runs = check_runs.get("check_runs") if isinstance(check_runs, dict) else None
@@ -88,67 +73,6 @@ def summarise_checks(check_runs: Any, combined: Any) -> str:
     if "pending" in states:
         return "pending"
     return "green" if states else "unknown"
-
-
-def _boat(pull: dict[str, Any], checks: str) -> dict[str, Any]:
-    repo = pull["base"]["repo"]["name"] if "base" in pull else str(pull.get("repo", ""))
-    return {
-        "id": f"{repo}#{pull['number']}",
-        "repo": repo,
-        "number": pull["number"],
-        "title": str(pull.get("title", ""))[:90],
-        "url": pull.get("html_url"),
-        "lock": classify_pull(pull, checks),
-        "checks": checks,
-        "draft": bool(pull.get("draft")),
-        "head_sha": str((pull.get("head") or {}).get("sha", ""))[:7],
-    }
-
-
-def read_pulls(fetch: Fetcher, owner: str, token: str | None) -> tuple[list[dict[str, Any]], bool]:
-    """Open pull requests authored by the owner. The bool is False when GitHub was unreadable."""
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
-    query = urllib.parse.urlencode({"q": f"is:pr is:open author:{owner}", "sort": "updated", "per_page": str(MAX_PULLS)})
-    found = _safe(fetch, f"https://api.github.com/search/issues?{query}", headers)
-    if not isinstance(found, dict):
-        return [], False
-    boats: list[dict[str, Any]] = []
-    for item in (found.get("items") or [])[:MAX_PULLS]:
-        pull_url = (item.get("pull_request") or {}).get("url")
-        if not pull_url:
-            continue
-        pull = _safe(fetch, pull_url, headers)
-        if not isinstance(pull, dict):
-            continue
-        sha = (pull.get("head") or {}).get("sha")
-        repo_api = pull["base"]["repo"]["url"]
-        runs = _safe(fetch, f"{repo_api}/commits/{sha}/check-runs?per_page=100", headers) if sha else None
-        combined = _safe(fetch, f"{repo_api}/commits/{sha}/status", headers) if sha else None
-        boats.append(_boat(pull, summarise_checks(runs, combined)))
-    return boats, True
-
-
-def drawer_boats(drawer: Any) -> list[dict[str, Any]]:
-    entries = drawer.get("entries") if isinstance(drawer, dict) else None
-    out = []
-    for entry in entries or []:
-        if entry.get("state") == "fixed":
-            continue
-        out.append({
-            "id": str(entry.get("id", ""))[:12],
-            "kind": entry.get("kind"),
-            "repo": entry.get("repo"),
-            "summary": str(entry.get("summary", ""))[:120],
-            "state": entry.get("state"),
-            "attempts": entry.get("attempts", 0),
-        })
-    return out
-
-
-def recent_events(recent: Any, limit: int = 12) -> list[dict[str, Any]]:
-    events = recent.get("events") if isinstance(recent, dict) else None
-    keep = ("ts", "level", "event", "attention", "title")
-    return [{k: e.get(k) for k in keep if k in e} for e in (events or [])[:limit]]
 
 
 def deploy_events(recent: Any, limit: int = 10) -> list[dict[str, Any]]:
@@ -205,25 +129,45 @@ def model_coverage(data: Any) -> list[dict[str, Any]]:
     ]
 
 
-def build_canal(fetch: Fetcher = http_json, env: dict[str, str] | None = None, now: datetime.datetime | None = None) -> dict[str, Any]:
-    """Assemble the whole canal model. Pure apart from the injected fetcher."""
+_READER: dict[str, Any] = {}
+
+
+def _reader(token: str | None):
+    from lockkeeper.github_boats import GitHubReader
+
+    if _READER.get("token") != token or "reader" not in _READER:
+        _READER.update(token=token, reader=GitHubReader(token))
+    return _READER["reader"]
+
+
+def build_canal(fetch: Fetcher = http_json, env: dict[str, str] | None = None, now: datetime.datetime | None = None, reader: Any = None) -> dict[str, Any]:
+    """Assemble the whole canal model. Pure apart from the injected fetcher and reader."""
+    from lockkeeper.plain import drawer_state, humanise_events
+
     env = os.environ if env is None else env
     base = env.get(NOTIFY_BASE_ENV, DEFAULT_NOTIFY_BASE).rstrip("/")
     token = env.get(GITHUB_TOKEN_ENV)
+    moment = now or datetime.datetime.now(datetime.timezone.utc)
     status = _safe(fetch, f"{base}/notify/status")
     drawer = _safe(fetch, f"{base}/notify/drawer")
     recent = _safe(fetch, f"{base}/notify/recent?limit=50")
     incidents = _safe(fetch, f"{base}/blackbox/incidents")
     coverage = _safe(fetch, COVERAGE_URL)
-    pulls, pulls_ok = read_pulls(fetch, DEFAULT_OWNER, token)
-    stamp = (now or datetime.datetime.now(datetime.timezone.utc)).isoformat(timespec="seconds")
+    pulls = (reader or _reader(token)).read(fetch, DEFAULT_OWNER, moment)
+    stamp = moment.isoformat(timespec="seconds")
+    clock = stamp[11:16]
+    prs = "fog" if not pulls["ok"] else (
+        f"ok, checks looked at for {pulls['looked_at']} of {pulls['total_open']} open"
+        + ("" if token else ", public repositories only")
+    )
     return {
         "generated_at": stamp,
+        "read_at": clock,
         "read_only": True,
         "weather": weather(status),
-        "boats": pulls,
-        "drawer": drawer_boats(drawer),
-        "events": recent_events(recent),
+        "boats": pulls["boats"],
+        "drawer": drawer_state(drawer, clock) if drawer is not None else {"state": "fog", "read_at": clock, "entries": []},
+        "events": humanise_events(recent),
         "deploys": deploy_events(recent),
         "incidents": incident_list(incidents),
         "models": model_coverage(coverage),
@@ -234,7 +178,7 @@ def build_canal(fetch: Fetcher = http_json, env: dict[str, str] | None = None, n
             "deploys": "ok (as seen by atlas-notify)" if recent is not None else "fog",
             "incidents": "ok" if incidents is not None else "fog",
             "models": "ok (declared coverage only)" if coverage is not None else "fog",
-            "pull_requests": ("ok" if token else "ok, public repositories only") if pulls_ok else "fog",
+            "pull_requests": prs,
         },
         "not_connected": [
             "Night Shift crew status (no engine repo or feed exists yet)",

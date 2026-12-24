@@ -1,4 +1,4 @@
-# Lockkeeper studio view (first slice)
+# Lockkeeper studio view
 
 A read-only canal page over real estate state. It is a viewer only: no write route, no merge or deploy authority, and no token that can write.
 
@@ -44,3 +44,18 @@ python3 -m unittest test_lockkeeper_studio
 ## Location decision
 
 The code lives in atlas-infra under `scripts/lockkeeper/` so it needs no new repository. It can move to its own repository once the crew feed exists. The page is served from Core over Tailscale, not from the public site.
+
+## Night Canal page (v3)
+
+The page is a night scene with one plain sentence on top ("All good. One thing is waiting for you."). Anything that needs a person is a glowing card. Words are everyday ones: "being checked" for CI, "failed jobs" for the drawer, "changes" for pull requests.
+
+Busy days:
+
+- Changes that need you, or have a failed check, stay full size at the front.
+- Routine updates (Dependabot, "Bump ..." titles) group into one barge per lock, such as "12 routine". Tap it for the list.
+- Each lock draws at most three named boats. The rest are small lights with a plain "+N more waiting here" that opens a list.
+- Shipped boats fade over 24 hours.
+
+GitHub budget: unauthenticated GitHub allows 60 core calls an hour. Without a token the page spends at most 36 per hour, checks people's changes before routine ones, and shows "Checks have not been looked at yet" for the rest. It never guesses green or red. With `LOCKKEEPER_GITHUB_TOKEN` it looks at everything every two minutes and sees private repositories.
+
+Try the scenarios without any server: open `index.html` with `#demoquiet`, `#demonormal`, `#demobusy`, `#demoempty`, `#demofog` or `#demostorm`. Example mode is labelled on screen.

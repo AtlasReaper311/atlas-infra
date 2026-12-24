@@ -2,66 +2,176 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lockkeeper</title>
 <style>
-:root{--bg:#0a0a0f;--b1:#111118;--b2:#1a1a24;--bd:rgba(255,255,255,.08);--t:#e8e8e0;--td:#aaa9a0;--tf:#6a6a76;--a:#f5a623;--g:#4ade80;--r:#e24b4a}
-*{box-sizing:border-box;margin:0}
-body{background:var(--bg);color:var(--t);font:14px/1.6 "IBM Plex Mono",ui-monospace,monospace;padding:0 24px 40px;max-width:1200px;margin:0 auto}
-header{display:flex;gap:16px;align-items:center;height:56px;border-bottom:1px solid var(--bd)}
-h1{font:400 26px Georgia,serif}h2{font:400 18px Georgia,serif;margin-bottom:8px}
-.pill{border:1px solid var(--bd);border-radius:20px;padding:1px 10px;font-size:11px;color:var(--td)}
-.fair{color:var(--g)}.storm{color:var(--r)}.fog{color:var(--a)}
-.card{background:var(--b1);border:1px solid var(--bd);border-radius:6px;padding:14px;margin-top:16px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:800px){.grid{grid-template-columns:1fr}}
-.row{border-bottom:1px solid var(--bd);padding:5px 0;color:var(--td);font-size:12px}.row b{color:var(--t);font-weight:500}
-a{color:var(--a)}svg text{fill:var(--tf);font-size:11px}
-.note{color:var(--tf);font-size:12px}
+:root{--bg:#06070c;--t:#e8e8e0;--td:#aaa9a0;--tf:#6a6a76;--a:#f5a623;--g:#4ade80;--r:#e24b4a}
+*{box-sizing:border-box;margin:0}html,body{height:100%;background:var(--bg);color:var(--t);font:14px/1.55 "IBM Plex Mono",ui-monospace,"DejaVu Sans Mono",monospace;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;left:0;right:0;top:0;padding:20px 26px 40px;pointer-events:none;background:linear-gradient(#06070cee,#06070c00)}
+.hud h1{font:400 clamp(26px,4.2vw,50px)/1.1 "DM Serif Display",Georgia,serif;max-width:900px;text-shadow:0 2px 24px #000}.hud h1 em{color:var(--a);font-style:italic}
+.hud p{color:var(--td);margin-top:6px;max-width:680px}
+.cards{display:flex;gap:12px;margin-top:14px;pointer-events:auto;flex-wrap:wrap}
+.lantern{display:flex;gap:14px;align-items:center;border:1px solid #4ade8055;border-radius:14px;padding:12px 16px;background:radial-gradient(ellipse at 0 50%,#4ade8022,#0d0e15d9 65%);backdrop-filter:blur(8px);max-width:440px;cursor:pointer;text-align:left;color:inherit;font:inherit}
+.lantern.bad{border-color:#e24b4a77;background:radial-gradient(ellipse at 0 50%,#e24b4a28,#0d0e15d9 65%)}
+.bulb{flex:none;width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#c8ffd9,#4ade80 55%,#1f7a43);box-shadow:0 0 26px 6px #4ade8066;animation:pulse 2.6s ease-in-out infinite}
+.bad .bulb{background:radial-gradient(circle at 40% 35%,#ffd0cf,#e24b4a 55%,#7a1f1e);box-shadow:0 0 26px 6px #e24b4a66}
+@keyframes pulse{50%{box-shadow:0 0 44px 12px #4ade8099}}
+.lantern h2{font:400 17px Georgia,serif;line-height:1.25}.lantern small{color:var(--td);font-size:12px;display:block}
+.tag{position:fixed;right:16px;top:14px;font-size:11px;color:var(--a);border:1px solid #f5a62366;background:#f5a62318;border-radius:20px;padding:2px 12px;display:none}
+.tag.on{display:block}
+.demo{position:fixed;right:16px;top:44px;display:none;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:70vw}.demo.on{display:flex}
+.demo button,.pills button{font:inherit;font-size:11px;color:var(--td);background:#111118cc;border:1px solid #ffffff22;border-radius:20px;padding:3px 12px;cursor:pointer}
+.demo button.on{color:var(--t);border-color:var(--a)}
+.pills{position:fixed;left:16px;bottom:14px;display:flex;gap:8px;flex-wrap:wrap}.pills button{padding:6px 14px;font-size:12px;color:var(--t);background:#0d0e15e6}
+.sheet{position:fixed;left:50%;bottom:0;transform:translate(-50%,110%);transition:transform .3s;width:min(620px,100%);max-height:78vh;overflow:auto;background:#0d0e15f7;border:1px solid #ffffff22;border-radius:14px 14px 0 0;padding:18px 20px 26px;z-index:5}
+.sheet.open{transform:translate(-50%,0)}.sheet h3{font:400 22px Georgia,serif;margin-bottom:4px}.sheet .sub{color:var(--td);font-size:12px;margin-bottom:8px}
+.row{padding:7px 0;border-bottom:1px solid #ffffff10;font-size:13px;color:var(--td)}.row b{color:var(--t);font-weight:500}.row small{display:block;color:var(--tf);font-size:11px}
+.row a{color:var(--a)}.row time{color:var(--tf);margin-right:8px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:#aaa9a0}.dot.good{background:var(--g)}.dot.bad{background:var(--r)}.dot.attention{background:var(--a)}.dot.expected{background:#6a6a76}
+.close{margin-top:14px;font:inherit;color:var(--td);background:none;border:1px solid #ffffff33;border-radius:6px;padding:6px 14px;cursor:pointer}
+@media(max-width:700px){.hud{padding-top:46px}.tag{left:16px;right:auto;top:12px}.demo{left:0;right:0;top:auto;bottom:54px;padding:0 16px;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;max-width:none;z-index:3}.demo button{flex:none}.demo{scrollbar-width:none}.lantern{padding:9px 12px}.lantern h2{font-size:15px}}
+@media(prefers-reduced-motion:reduce){.sheet{transition:none}.bulb{animation:none}}
 </style></head><body>
-<header><h1>Lockkeeper</h1><span class="note">studio view, read only</span><span style="flex:1"></span><span id="weather" class="pill">loading</span></header>
-<div class="card"><h2>The canal</h2><svg id="canal" width="100%" viewBox="0 0 1100 330" role="img" aria-label="Canal of open pull requests by lock"></svg>
-<p class="note">Boats are your open pull requests, placed by real check state. Fog means unknown, never failed. The merge and deploy keys are not here: boats link to GitHub.</p></div>
-<div class="grid">
-<div class="card"><h2>Drawer</h2><div id="drawer"></div></div>
-<div class="card"><h2>Recent events</h2><div id="events"></div></div>
-</div>
-<div class="grid">
-<div class="card"><h2>Deploys</h2><div id="deploys"></div></div>
-<div class="card"><h2>Incidents</h2><div id="incidents"></div></div>
-</div>
-<div class="card"><h2>Model promotion coverage</h2><p class="note">Declared in atlas-infra policy. These are not test results.</p><div id="models"></div></div>
-<div class="card"><h2>Sources</h2><div id="sources" class="note"></div><h2 style="margin-top:12px">Not connected yet</h2><div id="missing" class="note"></div></div>
+<canvas id="c" role="img" aria-label="A night canal. Boats are changes moving through locks from waiting to shipped."></canvas>
+<div class="hud"><h1 id="head">Looking at the canal...</h1><p id="sub"></p><div class="cards" id="cards"></div></div>
+<div class="tag" id="tag">EXAMPLE DATA, not live</div><div class="demo" id="demo" role="group" aria-label="Demo controls"></div>
+<div class="pills"><button id="pe">What happened</button><button id="pd">Failed jobs</button><button id="pm">More detail</button></div>
+<div class="sheet" id="sheet" role="dialog" aria-live="polite"><h3 id="st"></h3><div class="sub" id="ss"></div><div id="sb"></div><button class="close" id="sx">Close</button></div>
 <script>
-const LOCKS=[["queue","QUEUE","draft PRs"],["build","BUILD","crew working"],["checks","CHECKS","CI running or red"],["merge","MERGE LOCK","green, awaits you"],["deploy","DEPLOY LOCK","not tracked yet"]];
-const NS="http://www.w3.org/2000/svg";
-const el=(n,a={},t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;return e};
+const FORCE_DEMO=/*FORCE_DEMO*/false;
+const $=s=>document.querySelector(s);
+const LOCKS=[{k:"waiting",n:"Waiting",d:"not started yet"},{k:"checking",n:"Being checked",d:"automatic tests running"},{k:"ready",n:"Ready for you",d:"needs your yes"},{k:"shipped",n:"Shipped today",d:"done in the last day"}];
+const CHECKS={green:"All checks passed.",red:"A check failed.",pending:"Checks are still running.",unknown:"Checks have not been looked at yet."};
+let M=null,mode="live";
+/* ---------- example data (labelled on screen) ---------- */
+function demoModel(kind){
+ const now=Date.now(),H=36e5,iso=ms=>new Date(now-ms).toISOString();let id=0;
+ const repos=["atlas-infra","atlas-notify","atlas-corpus","ramone-voice","atlas-watch","site-pulse","github-pulse","atlas-blackbox","atlas-api-public","specular-sentinel","atlas-eval-harness","atlas-bootstrap","atlas-scheduler","status"];
+ const mk=(repo,title,stage,checks,routine,age,extra={})=>({id:repo+"#"+(100+ ++id),repo,number:100+id,title,url:"https://github.com/AtlasReaper311/"+repo+"/pull/"+(100+id),routine,draft:stage==="waiting",checks,stage,updated_at:iso(age),merged_at:stage==="shipped"?iso(age):null,...extra});
+ let boats=[];
+ if(kind==="quiet"){boats=[mk("atlas-infra","Lockkeeper shows deploys, incidents and models","checking","pending",false,.1*H),mk("atlas-bootstrap","Routine update to a dependency","ready","green",true,.4*H),mk("atlas-infra","Lockkeeper first page","shipped","green",false,2*H)];}
+ else if(kind==="busy"||kind==="storm"||kind==="fog"){
+  for(let i=0;i<38;i++){const st=i<14?"checking":i<26?"ready":"waiting";boats.push(mk(repos[i%repos.length],"Routine update to a dependency",st,st==="ready"?"green":st==="checking"?(i%9===0?"red":"pending"):"unknown",true,(i+1)*.3*H));}
+  boats.push(mk("atlas-infra","Add deploys, incidents and models to the page","ready","green",false,.5*H),mk("ramone-voice","Save loose scripts into the repo","ready","green",false,1*H),mk("atlas-twin","Fix a security warning in dev tools","ready","green",false,1.5*H),mk("atlas-eval-harness","Cut the Watch test run to 14 tests","checking","pending",false,.2*H),mk("atlas-notify","Retry failed posts once","checking","red",false,.6*H),mk("ramone-neural-core","Draft: memory suggestions","waiting","unknown",false,3*H),mk("atlas-watch","Draft: sleep review","waiting","unknown",false,5*H));
+  for(let i=0;i<14;i++)boats.push(mk(repos[(i*3)%repos.length],i%3?"Routine update merged":"Feature shipped","shipped","green",i%3===0,(i+1)*1.4*H));}
+ else if(kind==="empty"){boats=[];}
+ else{boats=[mk("atlas-infra","Lockkeeper shows deploys, incidents and models","checking","pending",false,.1*H),mk("atlas-bootstrap","Routine update to a dependency","ready","green",true,.4*H),mk("atlas-notify","Digest fallback","shipped","green",false,26*.5*H/26),mk("atlas-infra","Lockkeeper first page","shipped","green",false,.8*H)];}
+ boats.forEach(b=>{b.stage=b.stage})
+ const wk=kind==="storm"?"storm":kind==="fog"?"fog":"fair";
+ return {generated_at:new Date().toISOString(),read_at:new Date().toISOString().slice(11,16),weather:{kind:wk,label:wk,detail:wk==="storm"?"Example: a check failed on something that is live.":wk==="fog"?"Example: one source could not be read.":""},boats,
+  drawer:{state:kind==="fog"?"fog":"empty",read_at:"13:20",entries:[]},
+  events:[{ts:iso(.1*H),text:"Opened change #238 in atlas-infra",tone:"info",repo:"atlas-infra"},{ts:iso(.3*H),text:"Cleaned up a finished branch in atlas-infra",tone:"expected"},{ts:iso(.6*H),text:"Shipped change #236 in atlas-infra",tone:"good"}],
+  deploys:[{ts:iso(.6*H),title:"Deployed: atlas-infra",level:"success"}],incidents:[{id:"inc-20261217-002137",trigger:"Core powered off",sealed:true,has_postmortem:true}],models:[{id:"corpus-retrieval",title:"Corpus Q&A",risk:"High",action_needed:"Decide live/promoted mismatch",eval_cases:1,promotion_records:1}],
+  sources:{pull_requests:"example",estate_status:"example",drawer:"example"},not_connected:["Example mode: nothing here is live."]};
+}
+/* ---------- words ---------- */
+function summary(m){
+ const open=m.boats.filter(b=>b.stage!=="shipped"),sh=m.boats.filter(b=>b.stage==="shipped");
+ const failed=open.filter(b=>b.checks==="red"&&!b.routine),needs=open.filter(b=>b.stage==="ready"&&!b.routine);
+ const routineReady=open.filter(b=>b.routine&&b.stage==="ready").length,routineAll=open.filter(b=>b.routine).length;
+ const chk=open.filter(b=>b.stage==="checking").length,wait=open.filter(b=>b.stage==="waiting").length;
+ return {open,sh,failed,needs,routineReady,routineAll,chk,wait};
+}
+function words(m){const s=summary(m),w=m.weather.kind,h=$("#head"),p=$("#sub");
+ const pl=(n,a,b)=>n+" "+(n===1?a:b);let line;
+ if(w==="storm"||s.failed.length){const n=s.failed.length;h.innerHTML="Something <em>needs a look</em>"+(n?". "+pl(n,"change has","changes have")+" a failed check.":".");}
+ else if(w==="fog"){h.innerHTML="Mostly fine, but I <em>cannot see</em> everything.";}
+ else if(s.needs.length){const n=s.needs.length;h.innerHTML="All good. <em>"+(n===1?"One thing is":n+" things are")+" waiting for you.</em>";}
+ else if(!m.boats.length){h.innerHTML="All good. <em>It is quiet.</em>";}
+ else h.innerHTML="All good. <em>Nothing needs you.</em>";
+ const bits=[];if(s.sh.length)bits.push(pl(s.sh.length,"change","changes")+" shipped today");if(s.chk)bits.push(s.chk+" being checked");if(s.routineAll)bits.push(pl(s.routineAll,"routine update","routine updates")+(s.routineReady?" ("+s.routineReady+" ready, can wait)":""));if(s.wait)bits.push(s.wait+" waiting");
+ p.textContent=(bits.length?bits.join(". ")+". ":"Nothing is moving right now. ")+"Last checked "+m.read_at+".";
+ if(m.sources&&String(m.sources.pull_requests).startsWith("fog"))p.textContent+=" I could not read GitHub, so the boats are hidden, not gone.";
+ const cap=innerWidth<700?1:2;const cards=[...s.failed.map(b=>[b,"bad"]),...s.needs.map(b=>[b,""])];
+ $("#cards").replaceChildren(...cards.slice(0,cap).map(([b,c])=>{const e=document.createElement("button");e.className="lantern "+c;e.innerHTML='<i class="bulb"></i><span><h2></h2><small></small></span>';e.querySelector("h2").textContent=b.title;e.querySelector("small").textContent=b.repo+" #"+b.number+". "+(c?CHECKS.red:"All checks passed. Waiting for your yes on GitHub.");e.onclick=()=>openItems(b.title,[b]);return e;}),...(cards.length>cap?[Object.assign(document.createElement("button"),{className:"lantern",innerHTML:'<i class="bulb" style="background:#aaa9a0;box-shadow:none;animation:none"></i><span><h2>+'+(cards.length-cap)+' more</h2><small>Tap to see them</small></span>',onclick:()=>openItems("Waiting for you",cards.map(x=>x[0]))})]:[]));
+}
+/* ---------- sheets ---------- */
+function sheet(title,sub,nodes){$("#st").textContent=title;$("#ss").textContent=sub||"";$("#sb").replaceChildren(...nodes);$("#sheet").classList.add("open");}
+function row(html){const d=document.createElement("div");d.className="row";d.innerHTML=html;return d;}
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-function draw(d){
- const s=document.getElementById("canal");s.replaceChildren();
- const w=1100/5;
- s.append(el("rect",{x:0,y:90,width:1100,height:220,fill:"#0f1a26"}));
- LOCKS.forEach((l,i)=>{const x=i*w;
-  if(i)s.append(el("line",{x1:x,y1:80,x2:x,y2:320,stroke:"#f5a623","stroke-width":2}));
-  s.append(el("text",{x:x+10,y:50},l[1]));s.append(el("text",{x:x+10,y:68},l[2]));});
- const by={};d.boats.forEach(b=>(by[b.lock]=by[b.lock]||[]).push(b));
- const colour={green:"#4ade80",red:"#e24b4a",pending:"#f5a623",unknown:"#8888a0"};
- LOCKS.forEach((l,i)=>(by[l[0]]||[]).slice(0,6).forEach((b,j)=>{
-  const x=i*w+12,y=104+j*34,c=colour[b.checks]||colour.unknown;
-  const a=el("a",{href:b.url||"#",target:"_blank",rel:"noopener noreferrer"});
-  a.append(el("path",{d:`M${x} ${y} h${w-32} l-10 22 h-${w-52}z`,fill:"#16202e",stroke:c,"stroke-dasharray":b.checks==="unknown"?"4 3":"0"}));
-  const t=el("text",{x:x+8,y:y+15});t.style.fill="#e8e8e0";t.textContent=`${b.id} ${b.checks}`.slice(0,26);a.append(t);
-  const tt=el("title");tt.textContent=`${b.title} (${b.repo}#${b.number}, head ${b.head_sha})`;a.append(tt);s.append(a);}));
- const sea=(by.sea||[]).length;
- if(d.sources.pull_requests==="fog")s.append(el("text",{x:10,y:300},"fog: GitHub unreadable, boats unknown"));
- else if(!d.boats.length)s.append(el("text",{x:10,y:300},"No open pull requests visible."));
+function safeUrl(u){return /^https:\/\/github\.com\//.test(u||"")?u:null}
+function openItems(title,items){const lock=Object.fromEntries(LOCKS.map(l=>[l.k,l.n]));
+ sheet(title,items.length>1?items.length+" changes":"",items.slice(0,60).map(b=>{const u=safeUrl(b.url);return row(`<b>${esc(b.title)}</b><small>${esc(b.repo)} #${esc(b.number)}. ${esc(lock[b.stage])}. ${esc(CHECKS[b.checks]||"")} ${u?`<a href="${u}" target="_blank" rel="noopener noreferrer">Open on GitHub</a>`:""}</small>`)}).concat(items.length>60?[row("And "+(items.length-60)+" more.")]:[]));}
+$("#pe").onclick=()=>sheet("What happened","Newest first, in plain words.",M.events.map(e=>row(`<span class="dot ${esc(e.tone)}"></span><time>${esc((e.ts||"").slice(11,16))}</time>${esc(e.text)}${e.tone==="expected"?"<small>Expected after a merge.</small>":""}`)).concat(M.events.length?[]:[row("Nothing readable yet.")]));
+$("#pd").onclick=()=>{const d=M.drawer;const n=d.state==="fog"?[row('<b style="color:var(--a)">I cannot see this.</b><small>The failed-jobs list could not be read at '+esc(d.read_at)+'. That does not mean it is empty.</small>')]:d.state==="empty"?[row('<b style="color:var(--g)">None.</b><small>Read at '+esc(d.read_at)+' and it was readable.</small>')]:d.entries.map(e=>row(`<b>${esc(e.text)}</b><small>${esc(e.detail)} Attempts: ${esc(e.attempts)}.${e.needs_you?" Needs you.":""}</small>`));sheet("Failed jobs","Jobs the estate tried to run and could not, waiting for a retry.",n);};
+$("#pm").onclick=()=>sheet("More detail","Where each part comes from.",[
+ ...M.incidents.map(i=>row(`<b>Incident ${esc(i.id)}</b><small>${esc(i.trigger)}. ${i.sealed?"Sealed.":"Still recording."} ${i.has_postmortem?"Write-up published.":""}</small>`)),
+ ...M.deploys.map(e=>row(`<time>${esc((e.ts||"").slice(11,16))}</time>${esc(e.title)}`)),
+ ...M.models.map(x=>row(`<b>${esc(x.title||x.id)}</b><small>Model promotion, declared only, not test results. Risk ${esc(x.risk)}. ${esc(x.action_needed)}</small>`)),
+ row("<b>Sources</b><small>"+esc(Object.entries(M.sources||{}).map(([k,v])=>k+": "+v).join(" | "))+"</small>"),
+ ...(M.not_connected||[]).map(x=>row('<small>Not connected: '+esc(x)+'</small>'))]);
+$("#sx").onclick=()=>$("#sheet").classList.remove("open");
+/* ---------- crowding: what to draw per lock ---------- */
+function vessels(m){const out={};const now=Date.parse(m.generated_at)||Date.now();
+ for(const l of LOCKS){let items=m.boats.filter(b=>b.stage===l.k);
+  const pri=b=>(b.checks==="red"&&!b.routine?0:b.stage==="ready"&&!b.routine?1:b.routine?3:2);
+  const special=items.filter(b=>!b.routine||b.checks==="red").sort((a,b)=>pri(a)-pri(b)||String(b.updated_at).localeCompare(String(a.updated_at)));
+  const routine=items.filter(b=>b.routine&&b.checks!=="red");
+  const vs=[];const hasBarge=routine.length>=2;const nFront=2,nBack=vert?(hasBarge?0:1):1;const front=special.slice(0,nFront),back=special.slice(nFront,nFront+nBack);
+  front.forEach(b=>vs.push({kind:"boat",b,row:0}));back.forEach(b=>vs.push({kind:"boat",b,row:vert?0:1}));
+  if(hasBarge)vs.push({kind:"barge",items:routine,row:vert?0:1});else if(vert?!back.length:true)routine.slice(0,vert?1:2).forEach(b=>vs.push({kind:"boat",b,row:vert?0:1}));
+  const shownSpecial=front.length+back.length,hiddenItems=[...special.slice(shownSpecial),...(hasBarge?[]:routine.slice(vert?(back.length?0:1):2))];
+  out[l.k]={vs,hidden:hiddenItems.length,hiddenItems,total:items.length};
+  if(l.k==="shipped")vs.forEach(v=>{const t=v.kind==="boat"?v.b.merged_at:v.items[0].merged_at;v.age=Math.min(1,Math.max(0,(now-Date.parse(t))/864e5));});}
+ return out;}
+/* ---------- scene ---------- */
+const cv=$("#c"),cx=cv.getContext("2d"),reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;let W,H,vert,hits=[];
+const stars=Array.from({length:150},()=>({x:Math.random(),y:Math.random()*.5,r:Math.random()*1.2+.2,p:Math.random()*6}));
+const rain=Array.from({length:150},()=>({x:Math.random(),y:Math.random(),v:.6+Math.random()*.8}));
+function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0);vert=W<H*.8||W<700;}
+addEventListener("resize",resize);resize();
+function layout(){const L=[],hb=$(".hud").getBoundingClientRect().bottom;
+ if(!vert){const top=Math.min(H-150,Math.max(H*.56,hb+215)),cw=W/4;for(let i=0;i<4;i++)L.push({x:i*cw,w:cw,y:top-10,water:top+i*Math.min(22,H*.025)});}
+ else{const top=hb+4,bh=Math.max(72,(H-top-(mode==="demo"?98:62))/4);for(let i=0;i<4;i++)L.push({x:0,w:W,y:top+i*bh,h:bh,water:top+i*bh+bh*.52});}return L;}
+function boat(x,y,w,h,col,fill,label,alpha,glow,lamp,t,above){cx.save();cx.globalAlpha=alpha;
+ if(glow){const pul=reduce?.6:.5+.5*Math.sin(t/450);const g=cx.createRadialGradient(x+w/2,y,0,x+w/2,y,w*1.1);g.addColorStop(0,glow+Math.round((.3+.2*pul)*255).toString(16).padStart(2,"0"));g.addColorStop(1,glow+"00");cx.fillStyle=g;cx.fillRect(x-w,y-w*1.1,w*3,w*2.2);}
+ cx.fillStyle=fill;cx.strokeStyle=col;cx.lineWidth=1.6;cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+w,y);cx.lineTo(x+w*.9,y+h);cx.lineTo(x+w*.12,y+h);cx.closePath();cx.fill();cx.stroke();
+ cx.fillStyle="#1a1f2b";cx.fillRect(x+w*.34,y-h*.8,w*.3,h*.8);cx.fillStyle=col;cx.fillRect(x+w*.4,y-h*.55,w*.18,h*.3);
+ cx.strokeStyle="#6a6a76";cx.lineWidth=1;cx.beginPath();cx.moveTo(x+w*.8,y);cx.lineTo(x+w*.8,y-h*1.2);cx.stroke();
+ const flick=lamp==="flash"&&!reduce?(Math.sin(t/160)>0?1:.25):1;cx.globalAlpha=alpha*flick;cx.fillStyle=col;cx.beginPath();cx.arc(x+w*.8,y-h*1.2,3,0,7);cx.fill();cx.globalAlpha=alpha;
+ cx.fillStyle="#e8e8e0";cx.font="400 "+(w<100?10:11)+"px 'IBM Plex Mono',monospace";cx.textAlign="center";cx.fillText(label,x+w/2,above?y-h*2.1:y+h+15);
+ cx.globalAlpha=alpha*.16;cx.save();cx.translate(0,y*2+h*2);cx.scale(1,-1);cx.fillStyle=col;cx.fillRect(x+w*.1,y+h*.1,w*.8,h*.5);cx.restore();cx.restore();}
+function barge(x,y,w,h,n,t,alpha,above){cx.save();cx.globalAlpha=alpha;cx.fillStyle="#161b26";cx.strokeStyle="#7c8798";cx.lineWidth=1.4;cx.beginPath();cx.rect(x,y,w,h*.8);cx.fill();cx.stroke();
+ const cols=Math.min(8,n);for(let i=0;i<cols;i++){const cw=(w-12)/cols;cx.fillStyle=i%2?"#2a3344":"#334055";cx.fillRect(x+6+i*cw,y-h*.5+(i%3)*2,cw-3,h*.5);}
+ cx.fillStyle="#e8e8e0";cx.font="500 11px 'IBM Plex Mono',monospace";cx.textAlign="center";cx.fillText(n+" routine",x+w/2,above?y-h*.75:y+h+15);cx.restore();}
+function draw(t){
+ const sk=cx.createLinearGradient(0,0,0,H),w=M?M.weather.kind:"fair";const dk=w==="storm"?["#05060a","#0b0f18"]:w==="fog"?["#0a0c12","#141a24"]:["#04050a","#0b1220"];sk.addColorStop(0,dk[0]);sk.addColorStop(.55,dk[1]);sk.addColorStop(1,"#06070c");cx.fillStyle=sk;cx.fillRect(0,0,W,H);
+ if(w!=="storm"){for(const s of stars){const a=(w==="fog"?.25:1)*(.45+.55*Math.sin(t/1200+s.p));cx.fillStyle=`rgba(232,232,224,${Math.max(0,a)*.8})`;cx.beginPath();cx.arc(s.x*W,s.y*H,s.r,0,7);cx.fill();}
+  const mx=W*.84,my=H*.2;const g=cx.createRadialGradient(mx,my,0,mx,my,H*.3);g.addColorStop(0,"rgba(245,200,120,.3)");g.addColorStop(1,"rgba(245,166,35,0)");cx.fillStyle=g;cx.fillRect(0,0,W,H);cx.fillStyle="#f3e4c0";cx.beginPath();cx.arc(mx,my,14,0,7);cx.fill();}
+ if(!M){return;}
+ const L=layout(),V=vessels(M);hits=[];
+ if(!vert){cx.fillStyle="#0a0d16";for(let i=0;i<46;i++){const bh=14+((i*37)%5)*9;cx.fillRect(i*W/46,L[0].water-bh-26,W/46-3,bh);}for(let i=0;i<46;i++){if((i*13)%4)continue;cx.fillStyle="rgba(245,166,35,.5)";cx.fillRect(i*W/46+4,L[0].water-44+((i*7)%3)*8,3,3);}}
+ const busy=Math.min(1,M.boats.length/50);
+ LOCKS.forEach((l,i)=>{const r=L[i],ready=l.k==="ready";
+  const wg=cx.createLinearGradient(0,r.water,0,H);wg.addColorStop(0,ready?"#10261f":"#0e1c2e");wg.addColorStop(1,"#04070d");cx.fillStyle=wg;
+  if(!vert)cx.fillRect(r.x,r.water,r.w,H-r.water);else cx.fillRect(0,r.water,W,r.h*.5+1);
+  if(!vert){const fy=r.water-58,fg=cx.createLinearGradient(0,fy,0,r.water);fg.addColorStop(0,ready?"#0d2019":"#0a1626");fg.addColorStop(1,ready?"#10261f":"#0e1c2e");cx.fillStyle=fg;cx.fillRect(r.x,fy,r.w,58);cx.strokeStyle="rgba(140,190,255,.3)";cx.lineWidth=1;cx.beginPath();cx.moveTo(r.x,fy);cx.lineTo(r.x+r.w,fy);cx.stroke();}
+  cx.strokeStyle=ready?"rgba(74,222,128,.55)":"rgba(140,190,255,.35)";cx.lineWidth=1.5;cx.beginPath();for(let x=r.x;x<=r.x+r.w;x+=6){const y=r.water+(reduce?0:Math.sin(x/18+t/700+i)*(1.2+busy*1.4));x===r.x?cx.moveTo(x,y):cx.lineTo(x,y);}cx.stroke();
+  for(let k=0;k<5;k++){const rx=r.x+r.w*(.1+.2*k),hh=(vert?r.h*.45:(H-r.water))*.55;const g=cx.createLinearGradient(0,r.water,0,r.water+hh);g.addColorStop(0,ready?"rgba(74,222,128,.2)":"rgba(245,166,35,.14)");g.addColorStop(1,"rgba(0,0,0,0)");cx.fillStyle=g;cx.fillRect(rx+(reduce?0:Math.sin(t/500+k+i)*3),r.water+2,3,hh);}
+  const v=V[l.k],lx=vert?18:r.x+16,ly=vert?r.y+18:L[0].water-196;cx.fillStyle=ready?"#4ade80":"#f5a623";cx.font="500 11px 'IBM Plex Mono',monospace";cx.textAlign="left";cx.fillText(l.n.toUpperCase(),lx,ly);cx.fillStyle="#6a6a76";if(!vert)cx.fillText(l.d,lx,ly+16);
+  cx.fillStyle="#aaa9a0";cx.fillText(v.total?v.total+(v.total===1?" change":" changes"):"clear",lx,ly+(vert?16:32));
+  // gate
+  if(i<3){if(!vert){const gx=r.x+r.w,gy=r.water-60;cx.fillStyle="#2a2f3b";cx.fillRect(gx-4,gy,8,H-gy);cx.fillStyle="#3a4150";cx.fillRect(gx-6,gy-4,12,8);const lamp=V[LOCKS[i+1].k].total?"#f5a623":"#4a4f5c";const gl=cx.createRadialGradient(gx,gy-8,0,gx,gy-8,26);gl.addColorStop(0,lamp+"aa");gl.addColorStop(1,lamp+"00");cx.fillStyle=gl;cx.fillRect(gx-26,gy-34,52,52);cx.fillStyle=lamp;cx.beginPath();cx.arc(gx,gy-8,3.5,0,7);cx.fill();const nx=L[i+1].water-r.water;if(nx>0){cx.fillStyle="rgba(140,190,255,.12)";cx.fillRect(gx+4,r.water,3,nx);}}
+   else{const gy=r.y+r.h-2;cx.fillStyle="#2a2f3b";cx.fillRect(0,gy,W,5);cx.fillStyle="#f5a623";cx.beginPath();cx.arc(W-18,gy+2,3.5,0,7);cx.fill();}}
+  // vessels
+  const rowsN=[v.vs.filter(x=>x.row===0),v.vs.filter(x=>x.row===1)];
+  rowsN.forEach((rowV,ri)=>{const n=rowV.length;if(!n)return;const scale=ri?.74:1;const areaW=vert?W-120:r.w-20,ax=vert?100:r.x+10;const bw=Math.min(vert?110:150,(areaW/n)-10)*scale,bh=Math.min(32,bw*.26);
+   rowV.forEach((vs,k)=>{const bx=ax+(areaW/n)*k+((areaW/n)-bw)/2+(vs.age&&!vert?vs.age*r.w*.12:0),by=(ri&&!vert?r.water-58:r.water)-bh*.55+(reduce?0:Math.sin(t/900+k+i*2)*2),alpha=(ri?.82:1)*(l.k==="shipped"?(1-(vs.age||0)*.55):1);
+    if(vs.kind==="barge"){barge(bx,by,bw*1.2,bh,vs.items.length,t,alpha,ri&&!vert);hits.push({x:bx,y:by-bh,w:bw*1.2,h:bh*2.4,fn:()=>openItems(vs.items.length+" routine updates",vs.items)});}
+    else{const b=vs.b,red=b.checks==="red",need=b.stage==="ready"&&!b.routine;const col=red?"#e24b4a":need?"#4ade80":l.k==="shipped"?"#8a8a96":"#f5a623";const fill=red?"#2a1214":need?"#10281a":l.k==="shipped"?"#12161e":"#2a2412";
+     boat(bx,by,bw,bh,col,fill,(b.repo+" #"+b.number).slice(0,bw<90?13:19),alpha,red?"#e24b4a":need?"#4ade80":null,red?"flash":"",t,ri&&!vert);hits.push({x:bx-4,y:by-bh*2.2,w:bw+8,h:bh*3.6,fn:()=>openItems(b.title,[b])});}});});
+  if(v.hidden){const px=vert?24:r.x+16,py=r.water+(vert?bhOff():28);const dots=Math.min(18,v.hidden);for(let k=0;k<dots;k++){cx.fillStyle="rgba(245,166,35,.7)";cx.beginPath();cx.arc(px+k*9,py,2.5,0,7);cx.fill();}cx.fillStyle="#aaa9a0";cx.font="11px 'IBM Plex Mono',monospace";cx.textAlign="left";cx.fillText("+"+v.hidden+" more waiting here",px,py+16);hits.push({x:px-6,y:py-10,w:Math.max(160,dots*9+60),h:32,fn:()=>openItems(l.n,v.hiddenItems)});}
+ });
+ function bhOff(){return vert?22:28}
+ if(w==="fog"){for(let i=0;i<4;i++){const fx=((reduce?0:t/40)+i*W/3)%(W*1.4)-W*.2,fy=H*.5+i*H*.08;const g=cx.createRadialGradient(fx,fy,0,fx,fy,W*.35);g.addColorStop(0,"rgba(150,160,180,.18)");g.addColorStop(1,"rgba(150,160,180,0)");cx.fillStyle=g;cx.fillRect(0,0,W,H);}}
+ if(w==="storm"){cx.strokeStyle="rgba(170,190,220,.35)";cx.lineWidth=1;cx.beginPath();for(const r of rain){const y=((r.y+(reduce?0:t/1600)*r.v)%1)*H,x=r.x*W-(y*.15);cx.moveTo(x,y);cx.lineTo(x-3,y+14);}cx.stroke();if(!reduce&&Math.sin(t/1800)>.985){cx.fillStyle="rgba(220,230,255,.18)";cx.fillRect(0,0,W,H);}cx.fillStyle="rgba(226,75,74,.06)";cx.fillRect(0,0,W,H);}
 }
-function lists(d){
- const w=document.getElementById("weather");w.textContent=d.weather.label;w.className="pill "+d.weather.kind;w.title=d.weather.detail||"";
- document.getElementById("drawer").innerHTML=d.drawer.length?d.drawer.map(e=>`<div class="row"><b>${esc(e.state)}</b> ${esc(e.kind)} ${esc(e.repo)}<br>${esc(e.summary)} (attempts ${esc(e.attempts)})</div>`).join(""):'<div class="row">Empty, or the drawer is fog. See sources.</div>';
- document.getElementById("events").innerHTML=d.events.map(e=>`<div class="row"><b>${esc((e.ts||"").slice(11,16))}</b> ${esc(e.level)} ${esc(e.event||e.title||"")} ${e.attention?"["+esc(e.attention)+"]":""}</div>`).join("")||'<div class="row">No events readable.</div>';
- document.getElementById("deploys").innerHTML=d.deploys.map(e=>`<div class="row"><b>${esc((e.ts||"").slice(5,16).replace("T"," "))}</b> ${esc(e.level)} ${esc(e.title||e.event)}</div>`).join("")||'<div class="row">No deploys seen, or the feed is fog.</div>';
- document.getElementById("incidents").innerHTML=d.incidents.map(i=>`<div class="row"><b>${esc(i.id)}</b> ${i.sealed?"sealed":"open"}${i.has_postmortem?", postmortem":""}<br>${esc(i.trigger)}</div>`).join("")||'<div class="row">No incidents recorded, or the recorder is fog.</div>';
- document.getElementById("models").innerHTML=d.models.map(m=>`<div class="row"><b>${esc(m.id)}</b> risk ${esc(m.risk)}, ${esc(m.eval_cases)} eval case file(s), ${esc(m.promotion_records)} promotion record(s)<br>${esc(m.action_needed)}</div>`).join("")||'<div class="row">Coverage policy unreadable (fog).</div>';
- document.getElementById("sources").textContent=Object.entries(d.sources).map(([k,v])=>`${k}: ${v}`).join(" | ")+` | generated ${d.generated_at}`;
- document.getElementById("missing").innerHTML=d.not_connected.map(x=>`<div>- ${esc(x)}</div>`).join("");
-}
-async function load(){try{const r=await fetch("/api/canal");const d=await r.json();draw(d);lists(d)}catch(e){document.getElementById("weather").textContent="fog: server unreachable";document.getElementById("weather").className="pill fog"}}
-load();setInterval(load,60000);
+cv.addEventListener("click",e=>{const x=e.clientX,y=e.clientY;const h=[...hits].reverse().find(h=>x>h.x&&x<h.x+h.w&&y>h.y&&y<h.y+h.h);if(h)h.fn();});
+function loop(t){draw(t);if(!reduce)requestAnimationFrame(loop);}
+function setModel(m){M=m;words(m);if(reduce)draw(performance.now());}
+requestAnimationFrame(loop);if(reduce)addEventListener("resize",()=>draw(performance.now()));
+/* ---------- boot ---------- */
+function startDemo(kind){mode="demo";$("#tag").classList.add("on");const d=$("#demo");d.classList.add("on");d.replaceChildren(...[["quiet","quiet day"],["normal","normal"],["busy","busy day: 60 changes"],["empty","empty"],["fog","fog"],["storm","storm"]].map(([k,n])=>{const b=document.createElement("button");b.textContent=n;b.className=k===kind?"on":"";b.onclick=()=>{d.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));setModel(demoModel(k));};return b;}));setModel(demoModel(kind));}
+async function live(){try{const r=await fetch("api/canal");if(!r.ok)throw 0;setModel(await r.json());}catch(e){if(!M)setModel({generated_at:new Date().toISOString(),read_at:"--:--",weather:{kind:"fog",label:"fog"},boats:[],drawer:{state:"fog",read_at:"--:--",entries:[]},events:[],deploys:[],incidents:[],models:[],sources:{pull_requests:"fog"},not_connected:["The server could not be reached."]});}}
+const hash=(location.hash||"").slice(1);
+if(FORCE_DEMO||hash.startsWith("demo")){startDemo(["quiet","normal","busy","empty","fog","storm"].find(k=>hash.endsWith(k))||(hash==="demo"||FORCE_DEMO?"normal":"normal"));}
+else{live();setInterval(live,60000);}
 </script></body></html>
