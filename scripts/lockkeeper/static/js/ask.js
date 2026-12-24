@@ -12,6 +12,7 @@ const ASK_ALL=[
 const ASK_BY={
  sparks:[{q:"What is being tested?",a:c=>{if(askBlind(c))return CANT;const l=crates.filter(x=>x.stage==="checking").map(x=>x.t+" ("+x.repo+" #"+x.n+")");return l.length?"Being checked: "+askList(l)+".":"Nothing is being checked right now.";}},
   {q:"Is anything waiting for me?",a:c=>{if(askBlind(c))return CANT;const l=crates.filter(x=>x.stage==="yours").map(x=>x.t+(x.checks==="approval"?" (needs Approve and run)":" (needs your yes)"));return l.length?l.length+" waiting for you: "+askList(l):"Nothing is waiting for you.";}},
+  {q:"Has anything been failing for days?",a:async c=>{const d=await getDays();if(!d)return CANT;if((d.days||[]).length<3)return"I have not kept enough days yet to say.";const m=memoriesFrom(d).filter(x=>x.who==="sparks");return m.length?m.map(x=>x.text).join(" "):"Nothing that I have kept shows a check failing for days in a row.";}},
   {q:"Did anything fail?",a:c=>{if(askBlind(c))return CANT;const l=crates.filter(x=>x.stage==="failed").map(x=>x.t+" ("+x.repo+" #"+x.n+")");return l.length?"Yes: "+askList(l):"No failed checks that I can see.";}}],
  bumper:[{q:"What updates are you carrying?",a:c=>{if(askBlind(c))return CANT;const l=crates.filter(x=>x.routine&&x.stage!=="shipped").map(x=>x.t+" ("+x.repo+")");return l.length?l.length+" routine updates: "+askList(l):"No routine updates are open.";}},
   {q:"How many did you finish today?",a:c=>{if(askBlind(c))return CANT;const n=crates.filter(x=>x.routine&&x.stage==="shipped").length;return n+" routine "+(n===1?"update was":"updates were")+" merged in the last day. Merged means in main, not always live.";}}],
@@ -27,5 +28,5 @@ function askBlock(c){
  const out=document.createElement("p");out.className="askout";out.setAttribute("role","status");out.setAttribute("aria-live","polite");
  const qs=[...ASK_ALL,...(ASK_BY[c.kind]||[])];
  const bar=document.createElement("div");bar.className="askbar";
- qs.forEach(x=>{const b=document.createElement("button");b.className="pill";b.textContent=x.q;b.onclick=()=>{let t;try{t=x.a(c);}catch(e){t=CANT;}out.textContent=t;};bar.append(b);});
+ qs.forEach(x=>{const b=document.createElement("button");b.className="pill";b.textContent=x.q;b.onclick=async()=>{let t;try{t=await x.a(c);}catch(e){t=CANT;}out.textContent=t;};bar.append(b);});
  box.append(bar,out);return box;}
