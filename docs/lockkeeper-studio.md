@@ -269,7 +269,7 @@ Without `--apply` both only print what they would do and change nothing.
 
 ### Core (Windows Task Scheduler)
 
-`scripts/lockkeeper/windows/install-ops.ps1 -ServerTask <task> -TailscaleIp <ip> -Install` creates `LockkeeperWatchdog` (every minute) and `LockkeeperUpdater` (every 15 minutes), both limited rights and hidden. Run without `-Install` first to see exactly what it would create. `-Remove` deletes only those two tasks. The page's own task name must start with `Lockkeeper`. The task restart is "end task, run task", so the page's start script must stop any older copy first (it already does). Set `LOCKKEEPER_PEER_URL=http://100.85.6.55:8787` in the page's environment on Core.
+`scripts/lockkeeper/windows/install-ops.ps1 -ServerTask <task> -TailscaleIp <ip> -Install` creates `LockkeeperWatchdog` (every minute) and `LockkeeperUpdater` (every 15 minutes), both limited rights and hidden. Run without `-Install` first to see exactly what it would create. `-Remove` deletes only those two tasks. The script first checks for Python 3.10 or newer, git and the `tzdata` package (Windows has no time zone database, and without it the updater's own tests fail and every update is refused) and tells you the exact fix. The page's own task name must start with `Lockkeeper`. The task restart is "end task, run task", so the page's start script must stop any older copy first (it already does). Set `LOCKKEEPER_PEER_URL=http://100.85.6.55:8787` in the page's environment on Core.
 
 ### Not tested here
 
@@ -306,6 +306,8 @@ The server keeps `days.json` in its state folder (the same folder as `selftest.j
 ## Browser checks in CI
 
 `scripts/lockkeeper/browser/` holds a small browser test (Playwright 1.63.0, exact pin and lockfile) run by `.github/workflows/lockkeeper-browser.yml`. It starts the house server on localhost and answers every `/api/` call itself, so it never reaches GitHub, the estate or any secret. It checks a phone (no sideways scroll, subtitle visible, pills inside the screen), a 720-high laptop, a 2560 wide screen (text scales up), a failed refresh (one replaceable line that clears on recovery), the keyboard (Tab reaches a room, Enter opens, Escape closes and returns focus) and TV mode under reduced motion. The workflow runs only when `scripts/lockkeeper/**` or itself changes, has read-only permissions, uses actions pinned to commit SHAs, and is not a required check. To run it locally: start `python3 scripts/lockkeeper/server.py --port 8791`, then in `scripts/lockkeeper/browser` run `npm ci` and `npm test`.
+
+The Lockkeeper tests also run on Windows in CI (`.github/workflows/lockkeeper-windows-tests.yml`, informational, only when lock house files change), because some failures only appear there.
 
 ## Memories (from /api/days)
 
