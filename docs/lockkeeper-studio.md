@@ -227,3 +227,21 @@ Environment:
 - `LOCKKEEPER_ROLE`: `core` (default) or `forge`. Only changes which group holds this page and which holds the peer.
 
 The crew voice posts when the house itself is `bad` and for each recorded repair, once each, as Tick. A routine restart is labelled REPAIRED, a rollback or refusal is labelled STUCK.
+
+## Lock house file layout (page split)
+
+The lock house page is no longer one file. `scripts/lockkeeper/static/index.html` holds only the markup and script tags. The server serves a fixed whitelist of files under `/static/` (`house.css` and `js/*.js`); any other name returns 404. The content security policy now allows `'self'` for scripts and styles, still with no external hosts.
+
+| File | What it holds |
+| --- | --- |
+| `house.css` | All styles, including phone, large screen, focus and reduced motion rules |
+| `js/core.js` | Helpers and SVG drawing primitives |
+| `js/data.js` | Rooms, crew, crates, example data and the fog model |
+| `js/layout.js` | Room layout and furniture |
+| `js/characters.js` | The art seam: every character and crate drawing. Swap this file to change the art style |
+| `js/scene.js` | Building the scene, moving crew, keyboard labels |
+| `js/words.js` | Headline, facts, and the "what the house can see" list |
+| `js/sheets.js` | Side sheets, replay, dusty shelf, focus handling |
+| `js/boot.js` | Start up, refresh loop, pills |
+
+Behaviour fixes in the same change: a failed refresh now shows one replaceable line (it no longer grows), phone pills wrap with a "More" button and a "More rooms below" cue, text scales on large screens, rooms, crew and crates can be reached with Tab and opened with Enter or Space, Escape closes a sheet, and the headline says "I cannot see the estate status" when the status is unreadable. A "House sees N of 4" pill lists each source the page can and cannot read, separate from whether the estate is fine.
