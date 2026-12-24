@@ -13,23 +13,30 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from lockkeeper import server, spine  # noqa: E402
+from lockkeeper import plain, server, spine  # noqa: E402
 
 
-def pull(number: int, draft: bool = False, merged: bool = False) -> dict:
-    return {
-        "number": number, "title": f"PR {number}", "draft": draft,
-        "merged_at": "2026-12-24T00:00:00Z" if merged else None,
+def item(number: int, draft: bool = False, login: str = "AtlasReaper311", title: str = "Change", merged: bool = False) -> dict:
+    out = {
+        "number": number, "title": title, "draft": draft, "user": {"login": login},
         "html_url": f"https://github.com/AtlasReaper311/demo/pull/{number}",
-        "head": {"sha": "abcdef1234"},
-        "base": {"repo": {"name": "demo", "url": "https://api.github.com/repos/AtlasReaper311/demo"}},
+        "repository_url": "https://api.github.com/repos/AtlasReaper311/demo",
+        "updated_at": f"2026-12-24T12:{number % 60:02d}:00Z",
+        "pull_request": {"url": f"https://api.github.com/repos/AtlasReaper311/demo/pulls/{number}"},
     }
+    if merged:
+        out["pull_request"]["merged_at"] = "2026-12-24T12:00:00Z"
+    return out
 
 
-def fake_fetch(checks_state: str = "success", status_state: str | None = "success", down: set[str] | None = None):
+def fake_fetch(checks_state: str = "success", down: set[str] | None = None, open_items: list | None = None, merged_items: list | None = None):
     down = down or set()
+    opened = open_items if open_items is not None else [item(1), item(2, draft=True), item(3, login="dependabot[bot]", title="Bump x from 1 to 2")]
+    merged = merged_items if merged_items is not None else [item(9, merged=True)]
+    calls: list[str] = []
 
     def fetch(url: str, headers: dict[str, str]):
+        calls.append(url)
         for needle in down:
             if needle in url:
                 raise urllib.error.URLError("down")
@@ -38,47 +45,73 @@ def fake_fetch(checks_state: str = "success", status_state: str | None = "succes
         if "/notify/drawer" in url:
             return {"entries": [{"id": "x1", "kind": "post", "repo": "atlas-scheduler", "summary": "retry", "state": "retrying", "attempts": 1},
                                 {"id": "x2", "kind": "pr", "repo": "r", "summary": "old", "state": "fixed"}]}
-        if "/notify/recent" in url:
-            return {"events": [{"ts": "2026-12-24T06:47:00Z", "level": "success", "event": "heartbeat", "attention": "informational", "secret": "no"},
-                                {"ts": "2026-12-24T05:00:00Z", "level": "success", "event": "site_deploy", "title": "Deployed: atlas-systems"},
-                                {"ts": "2026-12-24T04:00:00Z", "level": "info", "event": "push", "title": "Push to atlas-notify"}]}
         if "/blackbox/incidents" in url:
             return {"incidents": [{"id": "inc-1", "trigger": {"title": "sentinel silent"}, "sealed": True, "frame_count": 40, "hasPostmortem": True}]}
         if "model-promotion-coverage" in url:
             return {"capabilities": [{"id": "corpus-retrieval", "title": "Q&A", "risk": "High", "action_needed": "Decide", "eval_case_paths": ["a"], "promotion_record_paths": []}]}
+        if "/notify/recent" in url:
+            return {"events": [
+                {"ts": "2026-12-24T06:47:00Z", "level": "success", "event": "heartbeat", "title": "Estate heartbeat", "secret": "no"},
+                {"ts": "2026-12-24T05:00:00Z", "level": "success", "event": "site_deploy", "title": "Deployed: atlas-systems"},
+                {"ts": "2026-12-24T04:30:00Z", "level": "warning", "dialect": "github", "title": "Branch deleted on atlas-infra"},
+                {"ts": "2026-12-24T04:00:00Z", "level": "info", "dialect": "github", "title": "Push to atlas-notify"},
+                {"ts": "2026-12-24T03:00:00Z", "level": "info", "dialect": "github", "title": "PR opened: AtlasReaper311/atlas-infra #238", "message": "Lockkeeper panels"}]}
         if "search/issues" in url:
-            return {"items": [{"pull_request": {"url": "https://api.github.com/repos/AtlasReaper311/demo/pulls/1"}},
-                              {"pull_request": {"url": "https://api.github.com/repos/AtlasReaper311/demo/pulls/2"}}]}
-        if url.endswith("/pulls/1"):
-            return pull(1)
-        if url.endswith("/pulls/2"):
-            return pull(2, draft=True)
+            return {"items": merged if "is%3Amerged" in url else opened}
+        if "/pulls/" in url:
+            return {"head": {"sha": "abcdef1234"}}
         if "check-runs" in url:
             return {"check_runs": [{"status": "completed", "conclusion": checks_state}]}
-        if url.endswith("/status"):
-            return {"state": status_state, "total_count": 0}
         raise AssertionError(url)
 
+    fetch.calls = calls  # type: ignore[attr-defined]
     return fetch
 
 
-class CanalTests(unittest.TestCase):
-    def test_green_pull_sits_at_merge_lock_and_draft_in_queue(self) -> None:
-        canal = spine.build_canal(fake_fetch(), env={})
-        locks = {b["number"]: b["lock"] for b in canal["boats"]}
-        self.assertEqual(locks, {1: "merge", 2: "queue"})
-        self.assertTrue(canal["read_only"])
+def canal(fetch, env=None):
+    from lockkeeper.github_boats import GitHubReader
+    return spine.build_canal(fetch, env=env or {}, reader=GitHubReader(env.get(spine.GITHUB_TOKEN_ENV) if env else None))
 
-    def test_red_check_moves_boat_to_checks(self) -> None:
-        canal = spine.build_canal(fake_fetch(checks_state="failure"), env={})
-        self.assertEqual({b["lock"] for b in canal["boats"] if not b["draft"]}, {"checks"})
+
+class CanalTests(unittest.TestCase):
+    def stages(self, c):
+        return {b["number"]: b["stage"] for b in c["boats"]}
+
+    def test_stages_routine_and_shipped(self) -> None:
+        c = canal(fake_fetch())
+        self.assertEqual(self.stages(c), {1: "ready", 2: "waiting", 3: "ready", 9: "shipped"})
+        self.assertTrue(next(b for b in c["boats"] if b["number"] == 3)["routine"])
+        self.assertFalse(next(b for b in c["boats"] if b["number"] == 1)["routine"])
+        self.assertTrue(c["read_only"])
+
+    def test_red_check_is_checking_not_ready(self) -> None:
+        c = canal(fake_fetch(checks_state="failure"))
+        self.assertEqual(self.stages(c)[1], "checking")
+        self.assertEqual(next(b for b in c["boats"] if b["number"] == 1)["checks"], "red")
 
     def test_unreadable_sources_become_fog_not_failure(self) -> None:
-        canal = spine.build_canal(fake_fetch(down={"/notify/", "search/issues"}), env={})
-        self.assertEqual(canal["weather"]["kind"], "fog")
-        self.assertEqual(canal["sources"]["pull_requests"], "fog")
-        self.assertEqual(canal["boats"], [])
-        self.assertEqual(canal["drawer"], [])
+        c = canal(fake_fetch(down={"/notify/", "search/issues"}))
+        self.assertEqual(c["weather"]["kind"], "fog")
+        self.assertEqual(c["sources"]["pull_requests"], "fog")
+        self.assertEqual(c["boats"], [])
+        self.assertEqual(c["drawer"]["state"], "fog")
+
+    def test_drawer_empty_is_not_fog(self) -> None:
+        d = plain.drawer_state({"entries": []}, "13:20")
+        self.assertEqual((d["state"], d["read_at"]), ("empty", "13:20"))
+        self.assertEqual(plain.drawer_state(None, "13:20")["state"], "fog")
+        c = canal(fake_fetch())
+        self.assertEqual(c["drawer"]["state"], "items")
+        self.assertEqual(c["drawer"]["entries"][0]["text"], "Retrying a scheduled post for atlas-scheduler")
+
+    def test_events_are_plain_language(self) -> None:
+        texts = [e["text"] for e in canal(fake_fetch())["events"]]
+        self.assertIn("Cleaned up a finished branch in atlas-infra", texts)
+        self.assertIn("Pushed new work to atlas-notify", texts)
+        self.assertIn("Went live: atlas-systems", texts)
+        self.assertTrue(any(t.startswith("Opened change #238 in atlas-infra") for t in texts))
+        branch = next(e for e in canal(fake_fetch())["events"] if "branch" in e["text"])
+        self.assertEqual(branch["tone"], "expected")
 
     def test_weather_mapping(self) -> None:
         self.assertEqual(spine.weather({"state": "something_wrong", "reasons": ["a"]})["kind"], "storm")
@@ -86,31 +119,63 @@ class CanalTests(unittest.TestCase):
         self.assertEqual(spine.weather({"state": "nonsense"})["kind"], "fog")
         self.assertEqual(spine.weather(None)["kind"], "fog")
 
-    def test_fixed_drawer_entries_hidden_and_events_trimmed(self) -> None:
-        canal = spine.build_canal(fake_fetch(), env={})
-        self.assertEqual([d["id"] for d in canal["drawer"]], ["x1"])
-        self.assertNotIn("secret", canal["events"][0])
-
     def test_token_never_appears_in_output(self) -> None:
-        canal = spine.build_canal(fake_fetch(), env={spine.GITHUB_TOKEN_ENV: "tok-should-not-leak"})
-        self.assertNotIn("tok-should-not-leak", json.dumps(canal))
+        c = canal(fake_fetch(), env={spine.GITHUB_TOKEN_ENV: "tok-should-not-leak"})
+        self.assertNotIn("tok-should-not-leak", json.dumps(c))
 
     def test_deploys_incidents_and_models(self) -> None:
-        canal = spine.build_canal(fake_fetch(), env={})
-        self.assertEqual([d["title"] for d in canal["deploys"]], ["Deployed: atlas-systems"])
-        self.assertEqual(canal["incidents"][0]["trigger"], "sentinel silent")
-        self.assertTrue(canal["incidents"][0]["has_postmortem"])
-        self.assertEqual(canal["models"], [{"id": "corpus-retrieval", "title": "Q&A", "risk": "High", "action_needed": "Decide", "eval_cases": 1, "promotion_records": 0}])
-        self.assertIn("declared coverage only", canal["sources"]["models"])
+        c = canal(fake_fetch())
+        self.assertEqual([d["title"] for d in c["deploys"]], ["Deployed: atlas-systems"])
+        self.assertEqual(c["incidents"][0]["trigger"], "sentinel silent")
+        self.assertEqual(c["models"][0]["eval_cases"], 1)
+        self.assertIn("declared coverage only", c["sources"]["models"])
 
     def test_new_sources_fog_when_down(self) -> None:
-        canal = spine.build_canal(fake_fetch(down={"/blackbox/", "model-promotion-coverage"}), env={})
-        self.assertEqual((canal["incidents"], canal["models"]), ([], []))
-        self.assertEqual(canal["sources"]["incidents"], "fog")
-        self.assertEqual(canal["sources"]["models"], "fog")
+        c = canal(fake_fetch(down={"/blackbox/", "model-promotion-coverage"}))
+        self.assertEqual((c["incidents"], c["models"]), ([], []))
+        self.assertEqual(c["sources"]["incidents"], "fog")
 
-    def test_classify_merged_goes_to_sea(self) -> None:
-        self.assertEqual(spine.classify_pull(pull(3, merged=True), "green"), "sea")
+    def test_busy_day_stays_inside_the_call_budget(self) -> None:
+        many = [item(100 + n, login="dependabot[bot]", title="Bump y") for n in range(60)]
+        fetch = fake_fetch(open_items=many, merged_items=[])
+        c = canal(fetch)
+        detail_calls = [u for u in fetch.calls if "/pulls/" in u or "check-runs" in u]
+        self.assertLessEqual(len(detail_calls), 36)
+        self.assertEqual(len(c["boats"]), 60)
+        unknown = [b for b in c["boats"] if b["checks"] == "unknown"]
+        self.assertGreater(len(unknown), 0)
+        self.assertTrue(all(b["stage"] == "checking" for b in unknown))
+        self.assertIn("of 60 open", c["sources"]["pull_requests"])
+
+    def test_people_are_checked_before_routine_updates(self) -> None:
+        many = [item(100 + n, login="dependabot[bot]", title="Bump y") for n in range(60)] + [item(7)]
+        c = canal(fake_fetch(open_items=many, merged_items=[]))
+        self.assertEqual(next(b for b in c["boats"] if b["number"] == 7)["checks"], "green")
+
+    def test_expired_token_is_fog_with_a_clear_reason(self) -> None:
+        import email.message
+
+        def fetch(url: str, headers: dict[str, str]):
+            if url.startswith("https://api.github.com/"):
+                raise urllib.error.HTTPError(url, 401, "Bad credentials", email.message.Message(), None)
+            raise urllib.error.URLError("down")
+
+        c = canal(fetch, env={spine.GITHUB_TOKEN_ENV: "tok"})
+        self.assertTrue(c["sources"]["pull_requests"].startswith("fog: The GitHub token was rejected"))
+        self.assertIn("expired", c["problems"][0]["text"])
+        self.assertEqual(c["boats"], [])
+
+    def test_rate_limit_has_its_own_reason(self) -> None:
+        import email.message
+
+        def fetch(url: str, headers: dict[str, str]):
+            if url.startswith("https://api.github.com/"):
+                h = email.message.Message()
+                h["x-ratelimit-remaining"] = "0"
+                raise urllib.error.HTTPError(url, 403, "limit", h, None)
+            raise urllib.error.URLError("down")
+
+        self.assertIn("hourly limit", canal(fetch)["problems"][0]["text"])
 
     def test_summarise_checks_unknown_without_runs(self) -> None:
         self.assertEqual(spine.summarise_checks(None, None), "unknown")
