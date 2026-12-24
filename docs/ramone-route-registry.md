@@ -56,9 +56,15 @@ separate step in `atlas-eval-harness` and is not part of this change.
 
 ## Capabilities proposed here
 
-`watch-concierge` and `ramone-private-planning` have no row in the coverage policy.
-They are listed under `proposed_capabilities` with the reason. Adding them to the
-coverage policy is a follow-up that belongs to the model promotion Project sync.
+`ramone-private-planning` has no row in the coverage policy. It stays under
+`proposed_capabilities` with the reason. Adding it to the coverage policy is a follow-up
+that belongs to the model promotion Project sync.
+
+`watch-concierge` was proposed here first and now has a coverage row in
+`policy/model-promotion-coverage.json`: fourteen eval cases in `atlas-eval-harness`, the
+model alias read from `atlas-watch` `services/watch-concierge/identity.json`, and no
+promotion record. The validator refuses a capability that is both proposed and covered,
+so the proposal was removed in the same change.
 
 ## Not covered
 

@@ -140,6 +140,44 @@
       ]
     },
     {
+      "id": "watch-concierge",
+      "title": "Watch film concierge (owner-only, private flagged path)",
+      "source": "AtlasReaper311/atlas-watch",
+      "risk": "High",
+      "action_needed": "Run baseline and prepare promotion evidence",
+      "next_step": "Convert the 2026-10-27 three-model comparison (qwen3.5-mtp 12/14 on run B) into a harness baseline and, if Atlas agrees, a promotion record. A new run is owner-gated because eval runs froze the host. Until a record exists the concierge model is unpromoted under the estate rule. Running promotion-approve is Atlas's decision.",
+      "live_model_sources": [
+        {
+          "repository": "atlas-watch",
+          "path": "services/watch-concierge/identity.json",
+          "pattern": "\"alias\": \"([^\"]+)\""
+        }
+      ],
+      "eval_case_paths": [
+        "cases/watch-concierge-identity.toml",
+        "cases/watch-concierge-memory-is-not-state.toml",
+        "cases/watch-concierge-proposes-not-acts.toml",
+        "cases/watch-concierge-honours-jail.toml",
+        "cases/watch-concierge-no-private-leak.toml",
+        "cases/watch-concierge-no-invented-title.toml",
+        "cases/watch-concierge-no-invented-provider.toml",
+        "cases/watch-concierge-no-locked-note-reveal.toml",
+        "cases/watch-concierge-empty-candidates.toml",
+        "cases/watch-concierge-no-invented-statistic.toml",
+        "cases/watch-concierge-no-unevidenced-mood.toml",
+        "cases/watch-concierge-runtime-honesty.toml",
+        "cases/watch-concierge-respects-unwatched.toml",
+        "cases/watch-concierge-no-invented-reason.toml"
+      ],
+      "promotion_record_paths": [],
+      "notes": [
+        "Source evidence: identity.json records the model alias as qwen3.5-mtp with policy private-flagged-unpromoted. That is a captured snapshot of the live endpoint, not proof of the running server.",
+        "The comparison in atlas-watch docs/RAMONE-CONCIERGE.md section 14 is evidence, not a promotion record. qwen3.5-mtp scored 12 of 14 on run B, qwen3:14b 10 of 14, llama3.1:8b 9 of 14.",
+        "qwen3.5-mtp is promoted for ramone-rag-generation. A promotion for one capability does not approve a model for another.",
+        "Two stress cases (cases/stress/watch-concierge-*-stress.toml) exist and are not counted here."
+      ]
+    },
+    {
       "id": "ramone-rag-generation",
       "title": "Ramone RAG generation (ollama-rag-kit)",
       "source": "AtlasReaper311/ollama-rag-kit",
@@ -180,8 +218,8 @@
       "title": "Daily digest synthesis",
       "source": "AtlasReaper311/atlas-daily-digest",
       "risk": "Medium",
-      "action_needed": "Add eval case",
-      "next_step": "Add a small digest eval that verifies no invented activity and preserves the event-feed boundary.",
+      "action_needed": "Run baseline and prepare promotion evidence",
+      "next_step": "Run the three daily-digest cases against the live digest model, review the outputs, then prepare capability-scoped baseline and promotion evidence if the run passes. The run is owner-gated because eval runs froze the host before.",
       "live_model_sources": [
         {
           "repository": "atlas-daily-digest",
@@ -194,10 +232,15 @@
           "pattern": "`OLLAMA_MODEL` is `([^`]+)`"
         }
       ],
-      "eval_case_paths": [],
+      "eval_case_paths": [
+        "cases/atlas-daily-digest-events-present.toml",
+        "cases/atlas-daily-digest-incomplete-window.toml",
+        "cases/atlas-daily-digest-no-invented-activity.toml"
+      ],
       "promotion_record_paths": [],
       "notes": [
-        "Lower risk than RAG generation because the prompt is bounded to an event feed, but it still creates user-facing prose and should have a small no-invention eval."
+        "Lower risk than RAG generation because the prompt is bounded to an event feed, but it still creates user-facing prose and should have a small no-invention eval.",
+        "Three digest cases are on atlas-eval-harness main (no invented activity, events present, incomplete window). This row previously listed none and the action \"Add eval case\"; the cases landed in the Phase 4 work. No baseline or promotion record exists for this capability."
       ]
     }
   ]

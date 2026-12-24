@@ -23,11 +23,6 @@
       "id": "ramone-private-planning",
       "title": "Private planning loop",
       "reason": "The ramone-agent planner has a named default and a code-level ban but no coverage row."
-    },
-    {
-      "id": "watch-concierge",
-      "title": "Watch film concierge",
-      "reason": "A three-model comparison exists in atlas-watch docs but the capability has no coverage row or promotion record."
     }
   ],
   "embedding_spaces": [
@@ -114,8 +109,8 @@
       "private_loop_reachable": false,
       "embedding_space": null,
       "notes": [
-        "Coverage policy action is Add eval case.",
-        "Not an interactive route, so the interactive ban does not apply, but no eval supports it."
+        "Three digest eval cases exist in atlas-eval-harness. No baseline or promotion record has been run for this route.",
+        "Not an interactive route, so the interactive ban does not apply, but no promotion record supports it."
       ]
     },
     {
