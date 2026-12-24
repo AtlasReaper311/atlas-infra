@@ -83,7 +83,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        pass
+        # Ctrl+C is the normal way to stop the viewer, so it exits cleanly with status 0.
+        print("stopped")
     return 0
 
 
