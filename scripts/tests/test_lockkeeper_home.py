@@ -83,6 +83,31 @@ class BuildTests(unittest.TestCase):
         self.assertIsNone(home.build({"LOCKKEEPER_BIRTHDAY": "garbage"}, NOW)["occasion"])
 
 
+class GamingTests(unittest.TestCase):
+    def sense(self, tmp: str, mode: object, age_seconds: int = 30) -> str:
+        path = Path(tmp) / "sense-mode.json"
+        path.write_text(json.dumps({"mode": mode, "written_at": (NOW - dt.timedelta(seconds=age_seconds)).timestamp()}), encoding="utf-8")
+        return str(path)
+
+    def test_true_if_either_the_xbox_or_the_pc_says_so(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            xbox_off = write(tmp, {**FULL, "gaming": False})
+            self.assertTrue(home.build({**xbox_off, "LOCKKEEPER_SENSE_FILE": self.sense(tmp, "gaming")}, NOW)["gaming"])
+            self.assertFalse(home.build({**xbox_off, "LOCKKEEPER_SENSE_FILE": self.sense(tmp, "working")}, NOW)["gaming"])
+            xbox_on = write(tmp, {**FULL, "gaming": True})
+            self.assertTrue(home.build({**xbox_on, "LOCKKEEPER_SENSE_FILE": self.sense(tmp, "home-idle")}, NOW)["gaming"])
+
+    def test_pc_alone_works_when_home_assistant_is_down(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = home.build({"LOCKKEEPER_SENSE_FILE": self.sense(tmp, "gaming")}, NOW)
+            self.assertEqual((out["gaming"], out["stale"], out["at_home"]), (True, True, None))
+
+    def test_stale_or_bad_sense_file_is_unknown(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for env in ({"LOCKKEEPER_SENSE_FILE": self.sense(tmp, "gaming", age_seconds=900)}, {"LOCKKEEPER_SENSE_FILE": self.sense(tmp, 5)}, {"LOCKKEEPER_SENSE_FILE": "/nope.json"}):
+                self.assertIsNone(home.build(env, NOW)["gaming"])
+
+
 class ExportScriptTests(unittest.TestCase):
     def test_script_writes_only_known_keys_and_decodes_one_argument(self) -> None:
         mod = load_export()

@@ -2,7 +2,7 @@
 
 The file is named by LOCKKEEPER_HOME_FILE and is written by scripts/lockkeeper/ha (a package that runs inside Home
 Assistant, so the house never holds a Home Assistant token). The house only reads it. If the file is missing,
-unreadable or older than STALE_MINUTES, every field is unknown (null). Every field is optional. The birthday is
+unreadable or older than STALE_MINUTES, every field is unknown (null), except that gaming also follows Sense's PC mode file (LOCKKEEPER_SENSE_FILE, mode and time only). Every field is optional. The birthday is
 read from LOCKKEEPER_BIRTHDAY (MM-DD) in the machine's private settings and never appears in the repository.
 """
 from __future__ import annotations
@@ -51,7 +51,38 @@ def unknown(now: datetime.datetime, occ: str | None = None) -> dict[str, Any]:
     return {"schema": 1, "read_at": None, "age_min": None, "stale": True, "at_home": None, "gaming": None, "lights": {}, "music": None, "ramone_mood": None, "occasion": occ}
 
 
+def pc_gaming(env: dict[str, str], now: datetime.datetime) -> bool | None:
+    """True when Sense says the PC is in Gaming Mode, False for any other fresh mode, None when unknown.
+
+    Reads only the mode and the time from the small file Sense writes (LOCKKEEPER_SENSE_FILE).
+    """
+    path = env.get("LOCKKEEPER_SENSE_FILE", "")
+    if not path:
+        return None
+    try:
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        written = datetime.datetime.fromtimestamp(float(raw["written_at"]), datetime.timezone.utc)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not 0 <= (now - written).total_seconds() <= STALE_MINUTES * 60 or not isinstance(raw.get("mode"), str):
+        return None
+    return raw["mode"] == "gaming"
+
+
+def either(first: bool | None, second: bool | None) -> bool | None:
+    """True if either says so, False if neither says so and one is known, otherwise unknown."""
+    if first is True or second is True:
+        return True
+    return False if first is False or second is False else None
+
+
 def build(env: dict[str, str], now: datetime.datetime) -> dict[str, Any]:
+    out = _build_from_home_file(env, now)
+    out["gaming"] = either(out.get("gaming"), pc_gaming(env, now))
+    return out
+
+
+def _build_from_home_file(env: dict[str, str], now: datetime.datetime) -> dict[str, Any]:
     occ = occasion(env, now)
     path = env.get("LOCKKEEPER_HOME_FILE", "")
     if not path:
