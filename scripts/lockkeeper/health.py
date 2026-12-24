@@ -37,6 +37,7 @@ SELFTEST_FILE = "selftest.json"
 REPAIR_LOG = "repairs.jsonl"
 DEFAULT_INTERVAL = 3600
 SOURCE_BAD_AFTER = 3  # consecutive failures
+PEER_SOURCES = {"peer_house", "crew_peer"}  # another machine being down is "can't see" (warn), never a fault of this house
 SELFTEST_STALE_INTERVALS = 3
 MAX_REPAIRS = 5
 LABELS = {
@@ -137,7 +138,7 @@ def source_checks(ledger: SourceLedger, now: datetime.datetime, expected: list[s
         if not failing:
             out.append({"id": f"source:{name}", "state": "ok", "detail": "answering", "age_seconds": ok_age})
         else:
-            state = "bad" if row["consecutive_failures"] >= SOURCE_BAD_AFTER else "warn"
+            state = "bad" if row["consecutive_failures"] >= SOURCE_BAD_AFTER and name not in PEER_SOURCES else "warn"
             out.append({"id": f"source:{name}", "state": state, "detail": f"last {row['consecutive_failures']} read(s) failed ({row['last_error_kind']})", "age_seconds": ok_age if ok_age is not None else _age(err_at, now)})
     return out
 

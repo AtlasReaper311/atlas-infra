@@ -231,6 +231,10 @@ class HouseEventTests(unittest.TestCase):
         rows = [{"id": "a", "kind": "format_disk", "text": "x"}, {"kind": "restart", "text": "no id"}, "junk"]
         self.assertIsNone(cv.decide(self.house(repairs=rows), NOON, OLD)[0])
 
+    def test_clean_update_is_not_posted(self):
+        r = {"id": "u1", "kind": "update", "text": "The house moved from a to b and is answering."}
+        self.assertIsNone(cv.decide(self.house(repairs=[r]), NOON, OLD)[0])
+
     def test_embed_label_for_repair(self):
         body = cv.dress({"username": "Tick", "content": "Restarted.", "kind": "repair"}, {})
         self.assertIn("REPAIRED", body["embeds"][0]["title"])
