@@ -130,7 +130,7 @@ class VoiceTests(unittest.TestCase):
             self.assertEqual(cv.run(canal(), env, early, True, lambda h, b: sent.append(b)), "nothing to post")
             nine = datetime.datetime(2026, 12, 24, 9, 5, tzinfo=datetime.timezone.utc)
             self.assertEqual(cv.run(canal(), env, nine, True, lambda h, b: sent.append(b)), "posted as Quill (daily line)")
-            self.assertIn("Quiet house", sent[0]["content"])
+            self.assertIn("Quiet house", sent[0]["embeds"][0]["description"])
             self.assertEqual(cv.run(canal(), env, nine, True, lambda h, b: sent.append(b)), "nothing to post")
             self.assertEqual(len(sent), 1)
 
@@ -153,6 +153,26 @@ class VoiceTests(unittest.TestCase):
         for name in cv.VOICES.values():
             self.assertTrue((__import__("pathlib").Path(cv.__file__).parents[2] / "docs" / "lockkeeper" / "avatars" / f"{name.lower()}.png").exists())
 
+    def test_embeds_have_member_colour_word_label_and_red_only_for_stuck(self):
+        stuck = cv.dress(cv.decide(canal([boat(7)]), NOON, OLD)[0], {})
+        needs = cv.dress(cv.decide(canal([boat(8, "approval")]), NOON, OLD)[0], {})
+        e1, e2 = stuck["embeds"][0], needs["embeds"][0]
+        self.assertEqual(e1["color"], cv.RED)
+        self.assertIn("STUCK", e1["title"])
+        self.assertEqual(e2["color"], cv.COLOURS["Sparks"])
+        self.assertIn("NEEDS YOU", e2["title"])
+        self.assertNotIn("content", stuck)
+        self.assertEqual(len(set(cv.COLOURS.values()) | {cv.RED}), 6)
+
+    def test_samples_post_each_member_labelled_and_touch_no_state(self):
+        sent = []
+        with tempfile.TemporaryDirectory() as d:
+            env = {"LOCKKEEPER_VOICE_STATE": os.path.join(d, "s.json"), "LOCKKEEPER_DISCORD_HOOK": "https://x.invalid/h"}
+            self.assertEqual(cv.run({}, env, NIGHT, True, lambda h, b: sent.append(b), samples=True), "posted 6 samples")
+            self.assertFalse(os.path.exists(env["LOCKKEEPER_VOICE_STATE"]))
+        self.assertEqual({b["username"] for b in sent}, {"Quill", "Sparks", "Bumper", "Tick", "Ramone"})
+        self.assertTrue(all(b["embeds"][0]["description"].startswith("Sample, not real:") for b in sent))
+
     def test_daily_line_does_not_claim_calm_when_blind(self):
         self.assertIn("cannot see", cv.daily_line(canal(pr="fog: x")))
 
@@ -161,7 +181,8 @@ class VoiceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             env = {"LOCKKEEPER_VOICE_STATE": os.path.join(d, "s.json"), "LOCKKEEPER_DISCORD_HOOK": "https://x.invalid/h"}
             self.assertEqual(cv.run({}, env, NIGHT, True, lambda h, b: sent.append(b), test=True), "posted test")
-            self.assertEqual(sent[0]["content"], "Test from the lock house, nothing is wrong.")
+            self.assertEqual(sent[0]["embeds"][0]["description"], "Test from the lock house, nothing is wrong.")
+            self.assertIn("TEST", sent[0]["embeds"][0]["title"])
             self.assertFalse(os.path.exists(env["LOCKKEEPER_VOICE_STATE"]))
 
     def test_failed_job_says_when_and_next_run(self):

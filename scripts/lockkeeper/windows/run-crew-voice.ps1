@@ -2,9 +2,10 @@
 # Works only as the Windows user who saved it, in a signed-in session (DPAPI).
 #   run-crew-voice.ps1                dry run: prints what it would post, posts nothing
 #   run-crew-voice.ps1 -Test          posts one labelled test message (no cap, no memory used)
+#   run-crew-voice.ps1 -Samples      posts one labelled sample from each crew member, to compare colours
 #   run-crew-voice.ps1 -Post -On      live: posts only real events and the one daily line
 param(
-  [switch]$Post, [switch]$On, [switch]$Test,
+  [switch]$Post, [switch]$On, [switch]$Test, [switch]$Samples,
   [string]$HookFile = $(if ($env:LOCKKEEPER_HOOK_FILE) { $env:LOCKKEEPER_HOOK_FILE } else { "C:\Users\xboxa\.ramone\reporter-webhook.dpapi" }),
   [string]$GamingFiles = $(if ($env:LOCKKEEPER_GAMING_FILES) { $env:LOCKKEEPER_GAMING_FILES } else { "G:\Gaming mode\_state\AI-Stack-Control-state.json;L:\ramone-voice\logs\ramone-gaming-mode.lock" }),
   [string]$PageUrl = $(if ($env:LOCKKEEPER_CANAL_URL) { $env:LOCKKEEPER_CANAL_URL } else { "http://127.0.0.1:8787/api/canal" }),
@@ -24,7 +25,7 @@ try {
   $env:LOCKKEEPER_CANAL_URL = $PageUrl   # the page listens on the Tailscale address, so set this to http://<tailscale ip>:8787/api/canal
   if ($On) { $env:LOCKKEEPER_VOICE_ON = "1" }
   $pyArgs = @("$RepoRoot\scripts\lockkeeper\crew_voice.py")
-  if ($Test) { $pyArgs += "--test" } elseif ($Post) { $pyArgs += "--post" }
+  if ($Samples) { $pyArgs += "--samples" } elseif ($Test) { $pyArgs += "--test" } elseif ($Post) { $pyArgs += "--post" }
   & python @pyArgs
 } finally {
   [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
