@@ -42,7 +42,7 @@ jobs:
 
       - name: Install the time zone database Windows lacks
         shell: bash
-        run: python -m pip install --disable-pip-version-check "tzdata==2025.2"
+        run: python -m pip install --disable-pip-version-check --require-hashes -r scripts/lockkeeper/windows/tests-requirements.txt
 
       - name: Run the Lockkeeper tests
         shell: bash
