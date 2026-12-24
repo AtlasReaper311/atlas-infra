@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import email.message
 import json
 import sys
 import threading
@@ -60,7 +61,13 @@ def fake_fetch(checks_state: str = "success", down: set[str] | None = None, open
             return {"items": merged if "is%3Amerged" in url else opened}
         if "/pulls/" in url:
             return {"head": {"sha": "abcdef1234"}}
+        if "/actions/runs" in url:
+            return {"workflow_runs": [{"status": "completed", "conclusion": "success" if checks_state == "success" else "failure"}]}
+        if url.endswith("/status"):
+            return {"state": "success", "total_count": 0}
         if "check-runs" in url:
+            if "private" in down:
+                raise urllib.error.HTTPError(url, 403, "Resource not accessible by personal access token", email.message.Message(), None)
             return {"check_runs": [{"status": "completed", "conclusion": checks_state}]}
         raise AssertionError(url)
 
@@ -165,9 +172,29 @@ class CanalTests(unittest.TestCase):
         fresh = spine.build_canal(fake_fetch(open_items=[], merged_items=[]), env={}, reader=GitHubReader())
         self.assertTrue(fresh["sources"]["pull_requests"].startswith("ok"))
 
-    def test_expired_token_is_fog_with_a_clear_reason(self) -> None:
-        import email.message
+    def test_without_checks_permission_uses_actions_and_says_partial(self) -> None:
+        c = canal(fake_fetch(down={"private"}), env={spine.GITHUB_TOKEN_ENV: "tok"})
+        one = next(b for b in c["boats"] if b["number"] == 1)
+        self.assertEqual((one["checks"], one["stage"], one["checks_partial"]), ("green", "ready", True))
+        red = canal(fake_fetch(checks_state="failure", down={"private"}), env={spine.GITHUB_TOKEN_ENV: "tok"})
+        self.assertEqual(next(b for b in red["boats"] if b["number"] == 1)["checks"], "red")
+        self.assertEqual(c["problems"], [])
 
+    def test_nothing_visible_without_checks_permission_is_unknown_never_green(self) -> None:
+        def fetch(url, headers):
+            if "/actions/runs" in url:
+                return {"workflow_runs": []}
+            if url.endswith("/status"):
+                return {"state": "pending", "total_count": 0}
+            if "check-runs" in url:
+                raise urllib.error.HTTPError(url, 404, "nope", email.message.Message(), None)
+            return fake_fetch(open_items=[item(5)], merged_items=[])(url, headers)
+
+        c = canal(fetch)
+        one = next(b for b in c["boats"] if b["number"] == 5)
+        self.assertEqual((one["checks"], one["stage"]), ("unknown", "checking"))
+
+    def test_expired_token_is_fog_with_a_clear_reason(self) -> None:
         def fetch(url: str, headers: dict[str, str]):
             if url.startswith("https://api.github.com/"):
                 raise urllib.error.HTTPError(url, 401, "Bad credentials", email.message.Message(), None)
@@ -179,8 +206,6 @@ class CanalTests(unittest.TestCase):
         self.assertEqual(c["boats"], [])
 
     def test_rate_limit_has_its_own_reason(self) -> None:
-        import email.message
-
         def fetch(url: str, headers: dict[str, str]):
             if url.startswith("https://api.github.com/"):
                 h = email.message.Message()

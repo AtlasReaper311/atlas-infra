@@ -15,6 +15,26 @@ from typing import Any, Callable
 
 from lockkeeper.spine import Fetcher, summarise_checks
 
+
+def summarise_actions(workflows: Any, combined: Any) -> str:
+    """Green, red, pending or unknown from Actions runs and commit statuses. Nothing seen is unknown."""
+    runs = workflows.get("workflow_runs") if isinstance(workflows, dict) else None
+    states: list[str] = []
+    for run in runs or []:
+        if run.get("status") != "completed":
+            states.append("pending")
+        elif run.get("conclusion") in {"success", "neutral", "skipped"}:
+            states.append("green")
+        elif run.get("conclusion") in {"failure", "timed_out", "startup_failure", "action_required"}:
+            states.append("red")
+    if isinstance(combined, dict) and combined.get("total_count", 0) > 0:
+        states.append({"success": "green", "pending": "pending"}.get(combined.get("state"), "red"))
+    if "red" in states:
+        return "red"
+    if "pending" in states:
+        return "pending"
+    return "green" if states else "unknown"
+
 PAGE = 100
 DEPENDABOT = "dependabot[bot]"
 BUDGET_ANON = 36
@@ -47,21 +67,25 @@ class GitHubReader:
         self.ttl = TTL_TOKEN if token else TTL_ANON
         self.problem: str | None = None
         self.last_open = 0
+        self.fallback_repos: set[str] = set()
 
     def _get(self, fetch: Fetcher, url: str) -> Any | None:
-        """GET one URL. A rejected token or exhausted limit is remembered with a plain reason."""
+        return self._try(fetch, url)[0]
+
+    def _try(self, fetch: Fetcher, url: str, expect_denied: bool = False) -> tuple[Any | None, int | None]:
+        """GET one URL. Returns (data, http status on failure). A rejected token or used-up limit is remembered."""
         try:
-            return fetch(url, self._headers())
+            return fetch(url, self._headers()), None
         except urllib.error.HTTPError as error:
             if error.code == 401:
                 self.problem = "The GitHub token was rejected. It has probably expired or been revoked. Make a new one."
             elif error.code == 403 and error.headers is not None and error.headers.get("x-ratelimit-remaining") == "0":
                 self.problem = "GitHub's hourly limit is used up. It resets within the hour."
-            elif error.code == 403:
-                self.problem = "GitHub refused the request. The token may be missing a permission."
-            return None
+            elif error.code == 403 and not expect_denied:
+                self.problem = self.problem or "GitHub refused one request. The token may be missing a permission."
+            return None, error.code
         except (urllib.error.URLError, OSError, ValueError, TimeoutError):
-            return None
+            return None, -1
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.token}"} if self.token else {}
@@ -79,20 +103,32 @@ class GitHubReader:
         data = self._get(fetch, f"https://api.github.com/search/issues?{qs}")
         return data.get("items") or [] if isinstance(data, dict) else None
 
-    def _checks(self, fetch: Fetcher, item: dict[str, Any]) -> str:
+    def _checks(self, fetch: Fetcher, item: dict[str, Any]) -> tuple[str, bool]:
+        """Return (checks, partial). partial means only Actions runs and commit statuses were visible."""
         key = f"{item['repository_url']}#{item['number']}"
         hit = self.cache.get(key)
         now = self.clock()
         if hit and now - hit["at"] < self.ttl and hit["updated"] == item.get("updated_at"):
-            return hit["checks"]
+            return hit["checks"], hit["partial"]
         if not self._spend(2):
-            return hit["checks"] if hit else "unknown"
+            return (hit["checks"], hit["partial"]) if hit else ("unknown", False)
         pull = self._get(fetch, (item.get("pull_request") or {}).get("url", ""))
         sha = ((pull or {}).get("head") or {}).get("sha")
-        runs = self._get(fetch, f"{item['repository_url']}/commits/{sha}/check-runs?per_page=100") if sha else None
-        checks = summarise_checks(runs, None)
-        self.cache[key] = {"at": now, "updated": item.get("updated_at"), "checks": checks}
-        return checks
+        repo_api = item["repository_url"]
+        checks, partial = "unknown", False
+        if sha:
+            runs, code = (None, 403) if repo_api in self.fallback_repos else self._try(fetch, f"{repo_api}/commits/{sha}/check-runs?per_page=100", expect_denied=True)
+            if runs is None and code in (403, 404):
+                # No Checks permission (fine-grained tokens do not offer one): use Actions runs and commit statuses.
+                self.fallback_repos.add(repo_api)
+                if self._spend(2):
+                    wf = self._get(fetch, f"{repo_api}/actions/runs?head_sha={sha}&per_page=100")
+                    st = self._get(fetch, f"{repo_api}/commits/{sha}/status")
+                    checks, partial = summarise_actions(wf, st), True
+            else:
+                checks = summarise_checks(runs, None)
+        self.cache[key] = {"at": now, "updated": item.get("updated_at"), "checks": checks, "partial": partial}
+        return checks, partial
 
     def read(self, fetch: Fetcher, owner: str, now: datetime.datetime) -> dict[str, Any]:
         """Return {boats, ok, looked_at, total_open, problem}. ok is False when GitHub was unreadable."""
@@ -113,14 +149,16 @@ class GitHubReader:
 
         # Look at people's changes first, then routine ones, oldest look first.
         order = sorted((i for i in open_items if not i.get("draft")), key=lambda i: (routine(i), self.cache.get(f"{i['repository_url']}#{i['number']}", {}).get("at", 0)))
-        checks = {id(i): self._checks(fetch, i) for i in order}
+        looked_up = {id(i): self._checks(fetch, i) for i in order}
         boats = []
         for i in open_items:
-            c = "unknown" if i.get("draft") else checks.get(id(i), "unknown")
-            boats.append(self._boat(i, c, merged=False))
+            c, partial = ("unknown", False) if i.get("draft") else looked_up.get(id(i), ("unknown", False))
+            boat = self._boat(i, c, merged=False)
+            boat["checks_partial"] = partial
+            boats.append(boat)
         for i in merged_items:
             boats.append(self._boat(i, "green", merged=True))
-        looked = sum(1 for i in order if checks[id(i)] != "unknown")
+        looked = sum(1 for i in order if looked_up[id(i)][0] != "unknown")
         return {"boats": boats, "ok": True, "looked_at": looked, "total_open": len(order), "problem": self.problem}
 
     @staticmethod
