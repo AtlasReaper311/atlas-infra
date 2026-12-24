@@ -183,7 +183,7 @@ def sweep_repository(client: Any, repository: str) -> dict[str, Any]:
             }
         )
     result["code_scanning"] = open_alert_count(client, repository, "code-scanning", result["notes"])
-    result["secret_scanning"] = open_alert_count(client, repository, "secret-scanning", result["notes"])
+    result["leak_scan"] = open_alert_count(client, repository, "secret-scanning", result["notes"])
     return result
 
 
@@ -223,10 +223,10 @@ def repositories_from_registry(path: Path) -> list[str]:
 
 
 def summarise(results: list[dict[str, Any]]) -> dict[str, int]:
-    totals = {"eligible": 0, "review": 0, "major": 0, "security": 0, "alert_dev": 0, "code_scanning": 0, "secret_scanning": 0}
+    totals = {"eligible": 0, "review": 0, "major": 0, "security": 0, "alert_dev": 0, "code_scanning": 0, "leak_scan": 0}
     for result in results:
         totals["code_scanning"] += result.get("code_scanning") or 0
-        totals["secret_scanning"] += result.get("secret_scanning") or 0
+        totals["leak_scan"] += result.get("leak_scan") or 0
         for pull in result["pulls"]:
             totals[pull["group"]] += 1
         for alert in result["alerts"]:
@@ -244,11 +244,11 @@ def render_markdown(results: list[dict[str, Any]], generated_at: str) -> str:
         "| Group | Count |",
         "|---|---|",
     ]
-    for group in ("security", "major", "review", "eligible", "alert_dev", "code_scanning", "secret_scanning"):
+    for group in ("security", "major", "review", "eligible", "alert_dev", "code_scanning", "leak_scan"):
         lines.append(f"| {group} | {totals[group]} |")
     for result in results:
         pulls, alerts, notes = result["pulls"], result["alerts"], result["notes"]
-        scanning = (result.get("code_scanning") or 0) + (result.get("secret_scanning") or 0)
+        scanning = (result.get("code_scanning") or 0) + (result.get("leak_scan") or 0)
         if not (pulls or alerts or notes or scanning):
             continue
         lines += ["", f"## {result['repository']}"]
@@ -256,8 +256,8 @@ def render_markdown(results: list[dict[str, Any]], generated_at: str) -> str:
             lines.append(f"- NOTE: {note}")
         if result.get("code_scanning"):
             lines.append(f"- [security] {result['code_scanning']} open code scanning alert(s)")
-        if result.get("secret_scanning"):
-            lines.append(f"- [security] {result['secret_scanning']} open secret scanning alert(s)")
+        if result.get("leak_scan"):
+            lines.append(f"- [security] {result['leak_scan']} open secret scanning alert(s)")
         for pull in sorted(pulls, key=lambda p: p["group"]):
             lines.append(f"- [{pull['group']}] #{pull['number']} {pull['title']} ({pull['reason']})")
         for alert in sorted(alerts, key=lambda a: SEVERITY_ORDER.get(a["severity"], 9)):
@@ -304,7 +304,7 @@ def drawer_reports(results: list[dict[str, Any]]) -> list[dict[str, str]]:
                         "cause_class": "dependabot-security",
                     }
                 )
-        for kind, count in (("code", result.get("code_scanning")), ("secret", result.get("secret_scanning"))):
+        for kind, count in (("code", result.get("code_scanning")), ("leak", result.get("leak_scan"))):
             if count:
                 reports.append(
                     {
