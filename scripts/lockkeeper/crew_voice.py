@@ -216,7 +216,6 @@ def decide(canal: dict[str, Any], now: datetime.datetime, state: dict[str, Any],
     lines = [e["text"] for e in fresh[:6]]
     if len(fresh) > 6:
         lines.append(f"and {len(fresh) - 6} more")
-    needs = any(e["key"].startswith("you:") for e in fresh)
     stuck = any(not e["key"].startswith("you:") for e in fresh)
     text = "; ".join(lines) + "."
     # Stuck wins the label and the red bar; a pure "needs you" keeps the member's own colour.
