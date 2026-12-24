@@ -35,7 +35,7 @@ SECURITY_HEADERS = {
 
 STATIC_FILES = {
     "house.css": "text/css; charset=utf-8",
-    **{f"js/{n}.js": "text/javascript; charset=utf-8" for n in ("core", "data", "layout", "characters", "scene", "words", "next", "sheets", "boot")},
+    **{f"js/{n}.js": "text/javascript; charset=utf-8" for n in ("core", "data", "layout", "characters", "crew", "art", "scene", "words", "next", "sheets", "boot")},
 }
 
 
