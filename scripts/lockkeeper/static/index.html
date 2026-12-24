@@ -497,8 +497,17 @@ function pickWorker(id){const w=WK.find(x=>x.c.id===id),c=w.c,rn=ROOMS.find(r=>r
  const badge=c.src==="reader"?(crewOn?["Real, from the reader on your PC","b-real"]:["Can't see yet: needs the reader on your PC","b-soon"]):SRCB[c.src];
  const rows=[rowEl("Right now",w.state==="fog"?crewNote()||"I cannot see this right now. That is not the same as resting.":`${c.name} ${w.line}.`),rowEl("Where",w.state==="fog"?"In their own room, greyed out, because I cannot see them.":`In the ${rn}.`),rowEl("Where the signal comes from",c.why,badge)];
  openSheet(c.name,c.job,rows);}
+/* PRACTICE button: says exactly what the real one would do, sends nothing, keeps a small log in this browser only. */
+function practiceLog(){try{return JSON.parse(localStorage.getItem("lk_practice")||"[]");}catch(e){return [];}}
+function practiceBlock(c){const box=document.createElement("div");box.className="practice";
+ box.textContent=`PRACTICE ONLY. If this were real, pressing the button would ask GitHub to run the failed checks of ${c.repo} #${c.n} again. It would change no code and start no deploy. Right now no call is made and nothing leaves this page.`;
+ const b=document.createElement("button");b.className="btn2";b.textContent="Try the tests again (practice)";const out=document.createElement("div");out.style.marginTop="6px";
+ b.onclick=()=>{const t=new Date().toLocaleTimeString("en-GB",{timeZone:"Europe/London",hour:"2-digit",minute:"2-digit"});
+  try{const l=practiceLog();l.push({t:Date.now(),repo:c.repo,n:c.n});localStorage.setItem("lk_practice",JSON.stringify(l.slice(-50)));}catch(e){}
+  out.textContent=`Practice press noted at ${t}. Nothing was sent. In this browser you have ${practiceLog().length} practice press${practiceLog().length===1?"":"es"} so far.`;};
+ box.append(document.createElement("br"),b,out);return box;}
 function pickCrate(id){const c=crates.find(x=>x.id===id);if(!c)return;
- openSheet(c.t,`${c.repo} #${c.n}`,[rowEl("Where it is",STAGE_WORDS[c.stage]+"."),rowEl("Why",c.why),rowEl("What is this, and is it safe?",c.note),...(c.url?[rowEl("Open it",c.url,0,btn(c.url,"Open on GitHub"))]:[])]);}
+ openSheet(c.t,`${c.repo} #${c.n}`,[rowEl("Where it is",STAGE_WORDS[c.stage]+"."),rowEl("Why",c.why),rowEl("What is this, and is it safe?",c.note),...(c.stage==="failed"?[(()=>{const r=rowEl("Try the tests again","Practice mode for the first week.");r.appendChild(practiceBlock(c));return r;})()]:[]),...(c.url?[rowEl("Open it",c.url,0,btn(c.url,"Open on GitHub"))]:[])]);}
 function pickRoom(id){const plan=workerPlan(),counts={};crates.forEach(c=>{const r=STAGE_ROOM[c.stage];counts[r]=(counts[r]||0)+1;});const r=ROOMS.find(x=>x.id===id),blind=allFog||ghFog;
  if(id==="office"){const ys=crates.filter(c=>c.stage==="yours");
   if(blind){openSheet("Atlas's office","I cannot see your list",[rowEl("Cannot see","I could not read GitHub, so I cannot say whether anything is waiting for you. That is not the same as nothing waiting.")]);return;}
@@ -528,7 +537,7 @@ function sheetMore(){const m=MD||FOGMODEL(),cw=m.crew||{};openSheet("More detail
  ...(m.incidents||[]).map(i=>rowEl("Incident "+i.id,`${i.trigger}. ${i.sealed?"Sealed.":"Still recording."} ${i.has_postmortem?"Write-up published.":""}`)),
  ...(m.deploys||[]).map(e=>hrow(`<time>${esc((e.ts||"").slice(11,16))}</time>${esc(e.title)}`)),
  ...(cw.available?((cw.jobs||{}).failed_info||[]).map(i=>rowEl("Job failed: "+i.name,jobWhen(i))):[]),rowEl("Crew reader",cw.available?`Read at ${cw.written_at}. ${((cw.jobs||{}).total||0)} scheduled jobs known, ${((cw.jobs||{}).failed||[]).length} failed.`:crewNote()),
- rowEl("Sources",Object.entries(m.sources||{}).map(([k,v])=>k+": "+v).join("\n")),...(m.not_connected||[]).map(x=>rowEl("Not connected",x))]);}
+ rowEl("Practice presses",practiceLog().length?"In this browser: "+practiceLog().slice(-5).map(x=>x.repo+" #"+x.n+" at "+new Date(x.t).toLocaleTimeString("en-GB",{timeZone:"Europe/London",hour:"2-digit",minute:"2-digit"})).join(", ")+". No call was made for any of them.":"None yet. The Try the tests again button is practice only for now."),rowEl("Sources",Object.entries(m.sources||{}).map(([k,v])=>k+": "+v).join("\n")),...(m.not_connected||[]).map(x=>rowEl("Not connected",x))]);}
 /* ============ boot ============ */
 const SND={ctx:null,on:false,gain:null,need:null};
 function sndStart(){const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;SND.ctx=SND.ctx||new C();const c=SND.ctx;if(!SND.gain){const n=c.sampleRate*2,b=c.createBuffer(1,n,c.sampleRate),d=b.getChannelData(0);let l=0;for(let i=0;i<n;i++){l=(l+.02*(Math.random()*2-1))/1.02;d[i]=l*3.5;}const src=c.createBufferSource();src.buffer=b;src.loop=true;const f=c.createBiquadFilter();f.type="lowpass";f.frequency.value=420;SND.gain=c.createGain();SND.gain.gain.value=0;src.connect(f);f.connect(SND.gain);SND.gain.connect(c.destination);src.start();}
