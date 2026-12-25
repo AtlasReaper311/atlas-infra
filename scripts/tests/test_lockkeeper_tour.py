@@ -142,11 +142,18 @@ def pytest_yaml():
     return yaml
 
 
+def optional_yaml():
+    try:
+        import yaml  # noqa: PLC0415
+    except ImportError:
+        return None
+    return yaml
+
+
 class PackageTests(unittest.TestCase):
     def test_package_and_sentences_parse_and_agree(self) -> None:
-        try:
-            import yaml  # noqa: PLC0415
-        except ImportError:
+        yaml = optional_yaml()
+        if yaml is None:
             self.skipTest("pyyaml not installed")
         pkg = yaml.safe_load((HA_DIR / "lockkeeper_tour.yaml").read_text(encoding="utf-8"))
         sentences = yaml.safe_load((HA_DIR / "lockkeeper_tour_sentences.yaml").read_text(encoding="utf-8"))
