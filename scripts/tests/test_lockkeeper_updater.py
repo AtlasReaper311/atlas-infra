@@ -119,21 +119,32 @@ class UpdateTests(Base):
         self.assertEqual((row["kind"], row["needs_you"]), ("update", False))
         self.assertEqual(self.run_updater(), "up to date")
 
-    def test_check_failure_changes_nothing_and_blocks_that_commit_once(self) -> None:
+    def test_check_failure_is_retried_then_blocks_that_commit_once(self) -> None:
         before = self.head()
         bad = self.publish("broken\n")
-        self.verdict = (False, "the new version fails its own tests")
+        self.verdict = (False, "the new version fails its own tests (FooTests.test_x)")
+        for attempt in (1, 2):
+            self.assertTrue(self.run_updater().startswith("check failed"), attempt)
         self.assertTrue(self.run_updater().startswith("refused after checking"))
         self.assertEqual((self.head(), self.sim.restarts), (before, 0))
         self.assertEqual(self.run_updater(), "that version already failed here; waiting for a newer one")
-        self.assertEqual(self.checks, [bad])  # not re-tested every run
+        self.assertEqual(self.checks, [bad, bad, bad])  # tried three times, then not re-tested every run
         rows = self.log()
-        self.assertEqual(len(rows), 1)
-        self.assertEqual((rows[0]["kind"], rows[0]["needs_you"]), ("update_failed", True))
+        self.assertEqual([(r["kind"], r["needs_you"]) for r in rows], [("update_failed", True)])  # the retries are not newsworthy
+        self.assertIn("FooTests.test_x", rows[0]["text"])
         fixed = self.publish("fixed\n")
         self.verdict = (True, "ok")
         self.assertTrue(self.run_updater().startswith("updated to"))
         self.assertEqual(self.head(), fixed)
+
+    def test_a_check_that_passes_on_a_later_run_updates_without_asking_for_you(self) -> None:
+        new = self.publish("flaky\n")
+        self.verdict = (False, "the new version fails its own tests")
+        self.assertTrue(self.run_updater().startswith("check failed"))
+        self.verdict = (True, "ok")
+        self.assertTrue(self.run_updater().startswith("updated to"))
+        self.assertEqual(self.head(), new)
+        self.assertEqual([r["needs_you"] for r in self.log()], [False])
 
     def test_new_version_that_does_not_come_up_rolls_back(self) -> None:
         before = self.head()
@@ -243,7 +254,10 @@ class PrecheckTests(unittest.TestCase):
     def test_failing_test_is_caught(self) -> None:
         text = (self.repo / "scripts/tests/test_lockkeeper_estate_health.py").read_text().replace("class LoopTests", "class AlwaysFails(unittest.TestCase):\n    def test_x(self):\n        self.fail('no')\n\n\nclass LoopTests", 1)
         sha = self.commit_change("scripts/tests/test_lockkeeper_estate_health.py", text)
-        self.assertEqual(updater.precheck(self.repo, sha), (False, "the new version fails its own tests"))
+        ok, reason = updater.precheck(self.repo, sha)
+        self.assertFalse(ok)
+        self.assertIn("fails its own tests", reason)
+        self.assertIn("AlwaysFails.test_x", reason)
 
     def test_version_that_compiles_but_cannot_start_is_caught(self) -> None:
         text = (self.repo / "scripts/lockkeeper/server.py").read_text().replace("def main(argv", "def main(argv: list[str] | None = None) -> int:\n    raise RuntimeError('boom')\n\n\ndef _unused(argv", 1)
