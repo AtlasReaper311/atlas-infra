@@ -191,7 +191,13 @@ def events(canal: dict[str, Any]) -> list[dict[str, str]]:
     house = canal.get("house") if isinstance(canal.get("house"), dict) else {}
     if house.get("state") == "bad":
         out.append({"key": "house:bad", "who": "tick", "text": "the lock house's own self-check found a fault"})
+    updated = False  # repairs are newest first: a refused update older than a successful one is already settled
     for repair in (house.get("repairs") or [])[:5]:
+        if isinstance(repair, dict) and repair.get("kind") == "update":
+            updated = True
+            continue
+        if updated and isinstance(repair, dict) and repair.get("kind") in {"update_refused", "update_failed"}:
+            continue
         if isinstance(repair, dict) and repair.get("id") and repair.get("kind") in {"restart", "restart_refused", "rollback", "update_refused", "update_failed"}:  # a clean update is not worth a Discord line
             # The text is written by the watchdog and updater from fixed phrases. It carries no paths or addresses.
             out.append({"key": f"{'repair' if repair.get('kind') == 'restart' else 'repairfail'}:{str(repair['id'])[:24]}", "who": "tick", "text": str(repair.get("text") or "the house repaired itself")[:140].rstrip(".")})

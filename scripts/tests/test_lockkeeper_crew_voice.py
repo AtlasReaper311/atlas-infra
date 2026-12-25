@@ -235,6 +235,22 @@ class HouseEventTests(unittest.TestCase):
         r = {"id": "u1", "kind": "update", "text": "The house moved from a to b and is answering."}
         self.assertIsNone(cv.decide(self.house(repairs=[r]), NOON, OLD)[0])
 
+    def test_refusal_older_than_a_successful_update_is_settled(self):
+        newest_first = [
+            {"id": "u2", "kind": "update", "text": "The house moved from b to c and is answering."},
+            {"id": "f1", "kind": "update_failed", "text": "The new version b was not applied."},
+            {"id": "f0", "kind": "update_refused", "text": "An update to a was not applied."},
+        ]
+        self.assertIsNone(cv.decide(self.house(repairs=newest_first), NOON, OLD)[0])
+
+    def test_refusal_newer_than_the_last_update_still_posts(self):
+        newest_first = [
+            {"id": "f1", "kind": "update_failed", "text": "The new version c was not applied."},
+            {"id": "u1", "kind": "update", "text": "The house moved from a to b and is answering."},
+        ]
+        m, _ = cv.decide(self.house(repairs=newest_first), NOON, OLD)
+        self.assertEqual(m["kind"], "stuck")
+
     def test_embed_label_for_repair(self):
         body = cv.dress({"username": "Tick", "content": "Restarted.", "kind": "repair"}, {})
         self.assertIn("REPAIRED", body["embeds"][0]["title"])
