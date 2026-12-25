@@ -392,3 +392,12 @@ When the page is opened between 05:00 and 11:59 London time, a small bar offers 
 ### Tour
 
 `/api/tour` (read only, GET) returns a short spoken tour of the house built only from the house's own data: the rooms with something going on, one sentence each, in the room ids the page follows, about 30 seconds in all. Outside text such as pull request titles is never used; song titles are cut to plain characters. A quiet house says so in one room. Whatever speaks it (Home Assistant's voice route) walks the page by writing the focus file; the house itself never speaks or writes.
+
+## Layout and truth pass (25 December)
+
+View-only changes to the page and to what the server counts.
+
+- "Today" means since midnight in London, not the last 24 hours. The server (`github_boats.py`) searches merges from that midnight, reads up to three pages, and passes GitHub's own `total_count` as `merged_today.count`, so the number stays true above 100. The boat sign, the headline, the Today sheet, trophies and the board all use that one meaning. Quill's daily line in `crew_voice.py` still says "in the last day" and is left to the Core thread's change.
+- The test bench holds only changes whose checks are really running. A finished change from a person that has no checks (or whose checks could not be read) now waits in Atlas's office and says so, instead of sitting on the bench with nobody testing it. Routine updates with nothing running wait in the parcel room, and Bumper shows as waiting unless one of them is being tested.
+- The lookout sign says what it cannot read, for example "4 fine, backups unseen", instead of "4 of 5 fine".
+- The page is arranged so the house comes first: a smaller header, a one-line "Do this next", four buttons in view (House sees, Today, What happened, Failed jobs) and one Menu for the rest. The old canal view button is gone (the `/canal` route still exists). Phone and TV mode are unchanged in behaviour.

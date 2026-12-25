@@ -14,18 +14,18 @@ function facts(){const m=MD||FOGMODEL(),sh=crates.filter(c=>c.stage==="shipped")
 function words(){const f=facts(),m=f.m,plan=workerPlan(),w=CREW.filter(c=>plan[c.id].st==="work").length,pl=(n,a,b)=>n+" "+(n===1?a:b);let h,sub;
  const wk=(m.weather||{}).kind;
  if(allFog||ghFog){h="I <em>cannot see</em> GitHub right now.";sub="The changes are hidden, not gone."+(((m.problems||[]).find(x=>x.source==="github")||{}).text?" "+m.problems.find(x=>x.source==="github").text:"");}
- else if(meeting){h="<em>Morning meeting.</em> Here is the last day in plain words.";sub="Quill is off duty, so this is read from the same facts the page already has.";}
+ else if(meeting){h="<em>Morning meeting.</em> Here is today in plain words.";sub="Quill is off duty, so this is read from the same facts the page already has.";}
  else{
   if(f.fl.length||wk==="storm"){h="Something <em>needs a look</em>."+(f.fl.length?" "+pl(f.fl.length,"change has","changes have")+" a failed check.":"")+(f.ys.length?" "+f.ys.length+" need"+(f.ys.length===1?"s":"")+" your yes.":"");}
   else if(wk==="fog"){h="I <em>cannot see</em> the estate status right now.";}
   else if(f.ys.length){const n=f.ys.length;h="All good. <em>"+(n===1?"One thing is":n+" things are")+" waiting for you.</em>";}
   else if(!crates.length){h="All good. <em>It is quiet.</em>";}
   else h="All good. <em>Nothing needs you.</em>";
-  const bits=[];if(w)bits.push(pl(w,"crew member is","crew are")+" working");if(f.sh.length)bits.push(f.sh.length+" merged today");const chk=crates.filter(c=>c.stage==="checking").length;if(chk)bits.push(chk+" being checked");const dr=crates.filter(c=>c.stage==="open").length;if(dr)bits.push(pl(dr,"draft","drafts"));
+  const bits=[];if(w)bits.push(pl(w,"crew member is","crew are")+" working");if(mergedCount())bits.push(mergedCount()+" merged today");const chk=crates.filter(c=>c.stage==="checking").length;if(chk)bits.push(chk+" being checked");const dr=crates.filter(c=>c.stage==="open").length;if(dr)bits.push(pl(dr,"draft","drafts"));
   sub=(bits.length?bits.join(". ")+". ":"Nothing is moving right now. ")+"Last checked "+m.read_at+". "+crewNote();}
  $("#head").innerHTML=h;$("#sub").textContent=sub;
- const card=$("#card");if(meeting&&!allFog){$("#ct").textContent="The last day, in plain words";const lines=[];
-  lines.push(f.sh.length?`${f.sh.length} ${f.sh.length===1?"change was":"changes were"} merged${f.sh.length>1?" (for example "+f.sh.slice(0,3).map(c=>c.t).join(", ")+")":": "+f.sh[0].t}. Merged means in main, not always live.`:"Nothing was merged in the last day.");
+ const card=$("#card");if(meeting&&!allFog){$("#ct").textContent="Today, in plain words";const lines=[];
+  lines.push(f.sh.length?`${mergedCount()} ${mergedCount()===1?"change was":"changes were"} merged today${f.sh.length>1?" (for example "+f.sh.slice(0,3).map(c=>c.t).join(", ")+")":": "+f.sh[0].t}. Merged means in main, not always live.`:"Nothing was merged today.");
   lines.push(f.ys.length?`${f.ys.length} ${f.ys.length===1?"change is":"changes are"} waiting for your yes: ${f.ys.slice(0,3).map(c=>c.t).join(", ")}${f.ys.length>3?" and "+(f.ys.length-3)+" more":""}.`:"Nothing is waiting for your yes.");
   lines.push(f.fl.length?`${f.fl.length} ${f.fl.length===1?"change has":"changes have"} a failed check: ${f.fl.slice(0,3).map(c=>c.t).join(", ")}.`:"No change has a failed check.");
   lines.push(f.dr.length?`${f.dr.length} failed ${f.dr.length===1?"job is":"jobs are"} in the drawer.`:(m.drawer||{}).state==="fog"?"I could not read the failed-jobs list, so I cannot say if it is empty.":"The failed-jobs list is empty.");
