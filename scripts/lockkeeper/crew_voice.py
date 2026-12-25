@@ -65,6 +65,8 @@ Post = Callable[[str, dict[str, Any]], None]
 # public folder, or to an empty value to post without pictures.
 VOICES = {"quill": "Quill", "sparks": "Sparks", "ramone": "House alarm", "tick": "Tick", "bumper": "Bumper"}
 AVATAR_BASE = "https://raw.githubusercontent.com/AtlasReaper311/atlas-infra/main/docs/lockkeeper/avatars"
+# Discord keeps a copy of a picture by its address, so new pictures get a new number. Drawn by browser/portraits.mjs.
+AVATAR_VERSION = "v2"
 
 
 # Each member's colour is their coat colour in the lock house. Red is kept for "stuck".
@@ -90,7 +92,7 @@ def dress(body: dict[str, Any], env: dict[str, str]) -> dict[str, Any]:
     }
     base = env.get("LOCKKEEPER_AVATAR_BASE", AVATAR_BASE).rstrip("/")
     if base:
-        out["avatar_url"] = f"{base}/{name.lower().replace(' ', '-')}.png"
+        out["avatar_url"] = f"{base}/{name.lower().replace(' ', '-')}-{AVATAR_VERSION}.png"
     return out
 
 
