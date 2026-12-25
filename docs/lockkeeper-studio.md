@@ -408,3 +408,20 @@ View-only changes to the page and to what the server counts.
 
 - Ramone's corner has a small record player. It turns only when `/api/home` says `music.ramones_corner_playing` is `true`. `false`, a missing value, text instead of a flag, no music reading and a stale reading all look the same: still, with the arm lifted. The server side (`home.py`) must pass that flag through; the page ignores anything else.
 - A few small secrets are hidden in the house (`static/js/secrets.js`). They are not listed on the page or in this document. They work by tap, and by Tab then Enter or Space. They sit above the rooms and below the crew and crates, so a crew member or crate always wins a tap, and a room can still be opened from anywhere outside the small target. They never change a sign, a number, a lamp or the headline, use no warning colours, read and store nothing, name nobody, and make a sound only when sound is on. With reduced motion they show a still picture instead of moving.
+
+## The list in Atlas's office (view only)
+
+Tap the office to see what waits for Atlas. Each change is a card: a colour, a symbol and words together (never colour or bold alone), the title, one facts line ("Checks passed. Only the house page."), the repository and number, and one big button that opens the change on GitHub. Nothing is changed from the page. Ready ones come first, then ones to be careful with, then ones that cannot go in yet.
+
+The suggestion comes only from facts the server read from GitHub, never from the title or description:
+
+| Suggestion | When |
+| --- | --- |
+| Looks ready for your yes | checks passed, no open review comments, no change requested, not from a fork, not big, and it touches only the house page, docs or tests in atlas-infra |
+| Not yet | a check failed, checks wait for Approve and run, a reviewer asked for changes, or review comments are unresolved (stale ones count, GitHub will not merge until they are resolved) |
+| Look closely | it touches something that runs or could deploy (workflows, updater, Windows tasks, policy, docker, deployments, the corpus docs) |
+| Take care | no checks at all, checks not seen, a fork, or a large change |
+| Not sure | the review comments or the file list could not be read, or the change is in another repository (the page does not know what deploys there) |
+
+With the read-only token the server makes two extra reads per waiting change (the file list and one fixed read-only GraphQL query for review threads), cached for five minutes, at most 12 changes per refresh. Without a token everything reads "not sure". The page gets only categories (`review.live` is no, page, maybe or unknown), never file names. `scripts/lockkeeper/review_hints.py` holds the rules and `scripts/tests/test_lockkeeper_waiting.py` and the browser test cover them, including a friendly title that must not change the answer.
+
