@@ -24,6 +24,20 @@ class ReporterTests(unittest.TestCase):
         self.assertEqual(f["need_you"], ["atlas-api-public #105"])
         self.assertEqual(f["failed_checks"], ["atlas-notify #7"])
 
+    def test_finished_change_with_no_checks_waits_for_atlas(self):
+        boats = [{"repo": "a", "number": 1, "stage": "checking", "checks": "unknown", "routine": False},
+                 {"repo": "a", "number": 2, "stage": "checking", "checks": "pending", "routine": False},
+                 {"repo": "a", "number": 3, "stage": "waiting", "checks": "unknown", "routine": False},
+                 {"repo": "a", "number": 4, "stage": "ready", "checks": "green", "routine": True},
+                 {"repo": "a", "number": 5, "stage": "ready", "checks": "green", "routine": False}]
+        self.assertEqual(reporter.facts(canal(boats=boats))["need_you"], ["a #1", "a #5"])
+
+    def test_merged_today_uses_the_server_count_above_one_hundred(self):
+        f = reporter.facts(canal(merged_today={"count": 130, "since": "2026-12-25T00:00:00Z", "zone": "Europe/London"}))
+        self.assertEqual(f["shipped"], 130)
+        self.assertEqual(reporter.facts(canal(merged_today=None))["shipped"], 1)
+        self.assertEqual(reporter.facts(canal(merged_today={"count": True}))["shipped"], 1)
+
     def test_plain_report_never_says_nothing_needs_you_when_github_is_fog(self):
         f = reporter.facts(canal(boats=[], sources={"pull_requests": "fog: token expired"}))
         text = reporter.plain_report(f)

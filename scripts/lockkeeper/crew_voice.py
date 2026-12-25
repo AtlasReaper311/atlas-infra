@@ -46,9 +46,9 @@ import urllib.request
 from typing import Any, Callable
 
 try:
-    from lockkeeper.reporter import facts
+    from lockkeeper.reporter import facts, waits_for_atlas
 except ImportError:  # run as a script from its own folder
-    from reporter import facts  # type: ignore[no-redef]
+    from reporter import facts, waits_for_atlas  # type: ignore[no-redef]
 
 try:
     from zoneinfo import ZoneInfo
@@ -98,7 +98,7 @@ with_face = dress  # older name
 
 
 SAMPLES = [
-    ("Quill", "daily", "Afternoon. 2 waiting for your yes, 1 with failed checks. 5 shipped in the last day."),
+    ("Quill", "daily", "Afternoon. 2 waiting for your yes, 1 with failed checks. 5 merged today."),
     ("Sparks", "needs", "atlas-infra #123 passed its checks and is waiting for your yes."),
     ("Sparks", "stuck", "checks failed on atlas-infra #124."),
     ("Bumper", "stuck", "checks failed on the routine update atlas-notify #77."),
@@ -174,8 +174,9 @@ def events(canal: dict[str, Any]) -> list[dict[str, str]]:
                 out.append({"key": f"red:{ref}", "who": "sparks", "text": f"checks failed on {ref}"})
             elif b.get("checks") == "approval":
                 out.append({"key": f"you:{ref}", "who": "sparks", "text": f"{ref} is waiting for you to approve its checks"})
-            elif b.get("stage") == "ready":
-                out.append({"key": f"you:{ref}", "who": "sparks", "text": f"{ref} passed its checks and is waiting for your yes"})
+            elif waits_for_atlas(b):
+                what = "passed its checks and is waiting for your yes" if b.get("checks") == "green" else "is finished, has no automatic checks and is waiting for your yes"
+                out.append({"key": f"you:{ref}", "who": "sparks", "text": f"{ref} {what}"})
     drawer = canal.get("drawer") or {}
     if drawer.get("state") != "fog":
         n = len(drawer.get("entries") or [])
@@ -249,13 +250,13 @@ def daily_line(canal: dict[str, Any], now: datetime.datetime | None = None) -> s
         return hi + " I cannot see " + " or ".join(f["unreadable"]) + " right now, so I will not guess."
     waiting, failed = len(f["need_you"]), len(f["failed_checks"])
     if not waiting and not failed:
-        return f"{hi} Quiet house: nothing waiting for you and no failed checks. {f['shipped']} shipped in the last day."
+        return f"{hi} Quiet house: nothing waiting for you and no failed checks. {f['shipped']} merged today."
     parts = []
     if waiting:
         parts.append(f"{waiting} waiting for your yes")
     if failed:
         parts.append(f"{failed} with failed checks")
-    return hi + " " + ", ".join(parts) + f". {f['shipped']} shipped in the last day."
+    return hi + " " + ", ".join(parts) + f". {f['shipped']} merged today."
 
 
 def daily_due(now: datetime.datetime, state: dict[str, Any], gaming: bool) -> bool:
