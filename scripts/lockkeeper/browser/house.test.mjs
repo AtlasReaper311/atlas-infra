@@ -19,8 +19,8 @@ const model = () => ({
   house: { state: "ok", label: "The house can see everything", repairs: [] },
 });
 
-async function open(viewport, { canal = "ok", extra = {} } = {}) {
-  const ctx = await browser.newContext({ viewport });
+async function open(viewport, { canal = "ok", extra = {}, home = null, reducedMotion = "no-preference" } = {}) {
+  const ctx = await browser.newContext({ viewport, reducedMotion });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -31,6 +31,7 @@ async function open(viewport, { canal = "ok", extra = {} } = {}) {
       if (state.canal === "fail") return route.fulfill({ status: 500, body: "no" });
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...model(), ...extra }) });
     }
+    if (home && url.includes("/api/home")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(home) });
     return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
   });
   await page.goto(BASE + "/", { waitUntil: "networkidle" });
@@ -434,4 +435,62 @@ test("morning box and replay bar cover none of the top buttons, headline or Do t
     assert.deepEqual(await hit("#replay"), [], "replay bar at " + w);
     await ctx.close();
   }
+});
+
+const homeBody = (music) => ({ schema: 1, read_at: "12:00", age_min: 1, stale: false, at_home: null, gaming: null, lights: {}, music, ramone_mood: null, ramone_activity: null, occasion: null });
+
+test("record player spins only when Ramone's playlist is really on", async () => {
+  for (const [name, home, spin] of [
+    ["playing", homeBody({ playing: false, ramones_corner_playing: true }), 1],
+    ["not playing", homeBody({ playing: true, title: "x", artist: "y", ramones_corner_playing: false }), 0],
+    ["unknown", homeBody({ playing: true, title: "x", artist: "y" }), 0],
+    ["no music reading", homeBody(null), 0],
+    ["stale", { ...homeBody({ ramones_corner_playing: true }), stale: true }, 0],
+    ["text instead of a flag", homeBody({ ramones_corner_playing: "true" }), 0],
+  ]) {
+    const { page, ctx, errors } = await open({ width: 1440, height: 900 }, { home });
+    assert.equal(await page.locator("#secrets .rec.spin").count(), spin, name);
+    assert.equal(await page.locator("#secrets .rec").count(), 1, name + ": the record player is always there, still or turning");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
+test("secrets: tap and keyboard work, nothing opens, no sign or number changes, nothing is listed", async () => {
+  const { page, ctx, errors } = await open({ width: 1440, height: 900 });
+  const before = await page.evaluate(() => [document.querySelector("#head").textContent, document.querySelector("#sub").textContent, document.querySelector("#overlay").textContent]);
+  const ids = await page.evaluate(() => [...document.querySelectorAll("[data-secret]")].map((e) => e.dataset.secret));
+  for (const id of ["cat", "watch", "clock", "poster0", "poster3"]) assert.ok(ids.includes(id), id);
+  for (const id of ["cat", "watch", "clock", "poster1"]) {
+    await page.evaluate((x) => document.querySelector(`[data-secret=${x}]`).dispatchEvent(new MouseEvent("click", { bubbles: true })), id);
+    assert.ok((await page.locator("#sfx > g").count()) >= 1, id + " did something");
+    assert.equal(await page.evaluate(() => document.querySelector("#sheet").classList.contains("open")), false, id + " opened a sheet");
+  }
+  await page.locator("[data-secret=cat]").focus();
+  const n = await page.locator("#sfx > g").count();
+  await page.keyboard.press("Enter");
+  assert.ok((await page.locator("#sfx > g").count()) > n, "keyboard works");
+  assert.deepEqual(await page.evaluate(() => [document.querySelector("#head").textContent, document.querySelector("#sub").textContent, document.querySelector("#overlay").textContent]), before);
+  assert.doesNotMatch(await page.evaluate(() => document.body.innerText), /secret|easter/i);
+  await page.waitForTimeout(2800);
+  assert.equal(await page.locator("#sfx > g").count(), 0, "effects remove themselves");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("secrets under reduced motion still show a still picture and nothing spins", async () => {
+  const { page, ctx } = await open({ width: 1440, height: 900 }, { reducedMotion: "reduce", home: homeBody({ ramones_corner_playing: true }) });
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".rec.spin")).animationName), "none");
+  await page.evaluate(() => document.querySelector("[data-secret=cat]").dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#sfx .fx")).animationName), "none");
+  await ctx.close();
+});
+
+test("a crew member standing on a secret still opens instead of the secret, and rooms still open", async () => {
+  const { page, ctx } = await open({ width: 1440, height: 900 });
+  const order = await page.evaluate(() => { const ids = [...document.querySelector("#c").children].map((e) => e.id); return [ids.indexOf("secrets"), ids.indexOf("dyn"), ids.indexOf("hits")]; });
+  assert.ok(order[2] < order[0] && order[0] < order[1], "secrets sit above the rooms and below the crew: " + order);
+  await page.evaluate(() => pickRoom("workshop"));
+  assert.equal(await page.evaluate(() => document.querySelector("#sheet").classList.contains("open")), true);
+  await ctx.close();
 });

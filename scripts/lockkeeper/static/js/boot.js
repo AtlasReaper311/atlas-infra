@@ -31,7 +31,7 @@ function init(){const p=$("#pills");
  p.parentNode.insertBefore(menu,p.nextSibling);
  document.addEventListener("click",e=>{if(!menu.hidden&&!menu.contains(e.target)&&e.target!==mo&&!mo.contains(e.target)){menu.hidden=true;mo.setAttribute("aria-expanded","false");mo.classList.remove("on");}});
  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!menu.hidden){menu.hidden=true;mo.setAttribute("aria-expanded","false");mo.classList.remove("on");mo.focus();}});
- svg.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches&&e.target.matches("[data-room],.wk,.cr")){e.preventDefault();e.target.dispatchEvent(new MouseEvent("click",{bubbles:true}));}});
+ svg.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches&&e.target.matches("[data-room],.wk,.cr,[data-secret]")){e.preventDefault();e.target.dispatchEvent(new MouseEvent("click",{bubbles:true}));}});
  build();partsInit();tvInit();
  const h=(location.hash||"").slice(1);
  if(h.startsWith("demo")){startDemo((/^demo-?(quiet|normal|busy|empty|fog|storm)/.exec(h)||[])[1]||"normal");}

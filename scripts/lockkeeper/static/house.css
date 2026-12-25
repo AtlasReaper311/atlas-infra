@@ -130,3 +130,15 @@ body.tv::after{content:"";position:fixed;inset:0;background:#000;opacity:.12;poi
 /* The morning box and the replay bar sit at the bottom, over the water, so they never cover the buttons at the top. */
 #morning,#replay{top:auto;bottom:84px}
 @media(max-width:700px){#morning,#replay{bottom:14px}}
+
+/* Record player and secrets. Motion is switched off for reduced motion, and the arm position still tells the truth. */
+.rec{transform-box:fill-box;transform-origin:50% 50%}.rec.spin{animation:rec 1.8s linear infinite}@keyframes rec{to{transform:rotate(360deg)}}
+.secret{cursor:default;outline:none}.secret:focus-visible{stroke:#fff3d2;stroke-width:2;stroke-dasharray:4 3;fill-opacity:.08}
+.fx{transform-box:fill-box;transform-origin:50% 50%;animation-fill-mode:both}
+.fx.rise{animation:fxrise 1.4s ease-out both}@keyframes fxrise{0%{opacity:0;transform:translateY(0)}20%{opacity:1}100%{opacity:0;transform:translateY(-26px)}}
+.fx.flash{animation:fxflash 1s ease-out both}@keyframes fxflash{0%{opacity:.7}100%{opacity:0}}
+.fx.twinkle{animation:fxtw 1.2s ease-out both}@keyframes fxtw{0%{opacity:0;transform:scale(.2)}30%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.3)}}
+.fx.ring{animation:fxring .8s ease-out both}@keyframes fxring{0%{opacity:1;transform:scale(.6)}100%{opacity:0;transform:scale(1.6)}}
+.fx.tick{animation:fxtick .5s ease-in-out both}@keyframes fxtick{0%,100%{transform:rotate(0)}40%{transform:rotate(14deg)}}
+.fx.spinfast{animation:fxspin 2.2s cubic-bezier(.3,0,.2,1) both}.fx.spinslow{animation:fxspin 2.2s .1s cubic-bezier(.3,0,.2,1) both}@keyframes fxspin{to{transform:rotate(720deg)}}
+@media(prefers-reduced-motion:reduce){.rec.spin{animation:none}.fx,.fx.rise,.fx.flash,.fx.twinkle,.fx.ring,.fx.tick,.fx.spinfast,.fx.spinslow{animation:none;opacity:.9}}
