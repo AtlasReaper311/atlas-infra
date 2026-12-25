@@ -312,3 +312,39 @@ test("lookAt: moves to every room on a wide screen and a phone, and refuses a ro
     await ctx.close();
   }
 });
+
+async function morning(time, canalPatch) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await ctx.newPage();
+  await page.clock.setFixedTime(new Date(time));
+  const body = { ...model(), ...canalPatch, sources: { pull_requests: "github", events: "ok", estate_status: "ok", ...(canalPatch.sources || {}) } };
+  await page.route("**/api/**", (r) => (r.request().url().includes("/api/canal") ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) }) : r.fulfill({ status: 404, body: "{}" })));
+  await page.goto(BASE + "/", { waitUntil: "networkidle" });
+  await page.waitForTimeout(800);
+  return { page, ctx };
+}
+
+test("morning offer: real overnight events are offered, watched, and skippable", async () => {
+  const { page, ctx } = await morning("2026-12-25T08:00:00Z", { events: [{ ts: "2026-12-25T02:10:00Z", text: "A deploy finished", tone: "ok" }, { ts: "2026-12-25T03:30:00Z", text: "A check failed on atlas-notify", tone: "bad" }, { ts: "2026-12-24T12:00:00Z", text: "Yesterday noon, before 21:00", tone: "ok" }] });
+  assert.equal(await page.isVisible("#morning"), true);
+  assert.match(await page.textContent("#morning span"), /2 things happened since 21:00/);
+  await page.click("#mwatch");
+  await page.waitForTimeout(300);
+  assert.match(await page.textContent("#rx"), /Since 21:00: 2 things noted, 0 merged/);
+  await page.click("#rskip");
+  assert.equal(await page.evaluate(() => document.querySelector("#replay").classList.contains("on")), false);
+  await ctx.close();
+});
+
+test("morning offer: a readable quiet night says so, an unreadable one says it cannot tell, afternoon offers nothing", async () => {
+  let r = await morning("2026-12-25T08:00:00Z", { events: [] });
+  assert.match(await r.page.textContent("#morning span"), /A quiet night: nothing happened since 21:00/);
+  assert.equal(await r.page.isVisible("#mwatch"), false);
+  await r.ctx.close();
+  r = await morning("2026-12-25T08:00:00Z", { events: [], sources: { events: "fog" } });
+  assert.match(await r.page.textContent("#morning span"), /I cannot see all of last night/);
+  await r.ctx.close();
+  r = await morning("2026-12-25T15:00:00Z", { events: [{ ts: "2026-12-25T02:10:00Z", text: "A deploy finished", tone: "ok" }] });
+  assert.equal(await r.page.isVisible("#morning"), false);
+  await r.ctx.close();
+});

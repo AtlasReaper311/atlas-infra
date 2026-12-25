@@ -512,6 +512,19 @@ class CrewAndPageTests(unittest.TestCase):
         self.assertIn("api/days", mem)
 
 
+    def test_morning_offer_is_real_skippable_and_stores_nothing(self) -> None:
+        mo = (Path(server.__file__).parent / "static" / "js" / "morning.js").read_text(encoding="utf-8")
+        self.assertIn("h>=5&&l.h<12", mo)  # morning only
+        self.assertIn("21*60", mo)  # since 21:00 London
+        self.assertIn("A quiet night. Nothing happened since 21:00.", mo)
+        self.assertIn("I cannot see all of last night", mo)  # blind is not quiet
+        self.assertIn("if(allFog)return", mo)
+        self.assertNotIn("localStorage", mo)
+        self.assertNotIn("sessionStorage", mo)
+        self.assertNotIn("fetch(", mo)
+        self.assertIn('id="rskip"', (Path(server.__file__).parent / "static" / "index.html").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
 
