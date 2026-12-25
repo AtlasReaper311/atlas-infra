@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "note": "Rules for approving work from the lock house. Read from the checked-out main on Core, never from the change being judged. A change that edits this file, the approvals code or its docs can never be approved from the house.",
+  "authors": ["AtlasReaper311"],
+  "limits": {
+    "max_files": 40,
+    "max_changed_lines": 2500,
+    "merges_per_day": 10,
+    "ticket_seconds": 120,
+    "pin_failures": 5,
+    "lockout_minutes": 15,
+    "max_listed": 20
+  },
+  "repos": {
+    "atlas-infra": {
+      "default_branch": "main",
+      "goes_live_note": "only the house page changes, when it next updates itself from main on Core and Forge.",
+      "allow_paths": [
+        "scripts/lockkeeper/**",
+        "scripts/tests/test_lockkeeper*.py",
+        "docs/lockkeeper/**",
+        "docs/lockkeeper-studio.md"
+      ],
+      "deny_paths": [
+        ".github/**",
+        "policy/**",
+        "docker/**",
+        "deployments/**",
+        "README.md",
+        "docs/decisions.md",
+        "docs/adrs/**",
+        "scripts/lockkeeper/approvals**",
+        "scripts/lockkeeper/windows/**",
+        "scripts/lockkeeper/systemd/**",
+        "scripts/lockkeeper/ha/**",
+        "scripts/lockkeeper/updater.py",
+        "scripts/lockkeeper/watchdog.py",
+        "scripts/lockkeeper/ops_common.py",
+        "scripts/lockkeeper/notes_service.py",
+        "scripts/lockkeeper/crew_voice.py",
+        "scripts/lockkeeper/reporter.py",
+        "scripts/tests/test_lockkeeper_approvals**",
+        "docs/lockkeeper/approvals**"
+      ]
+    }
+  }
+}

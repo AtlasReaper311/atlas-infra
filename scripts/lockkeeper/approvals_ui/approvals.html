@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Approvals desk</title>
+<style>
+:root{--ink:#e9e6da;--dim:#a9afbd;--amber:#f2c14e;--ok:#7fd6a0;--bad:#ff8f8f;--wait:#9ec5ff;--card:#171a2b;--line:#ffffff2b}
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.5 system-ui,sans-serif;background:linear-gradient(#1b2040,#0d0e15) fixed;color:var(--ink);padding:14px 14px 70px;max-width:760px;margin-inline:auto}
+h1{font-size:26px;margin:.3em 0 .1em;font-weight:500}
+h2{font-size:19px;margin:1.4em 0 .4em;font-weight:500;color:var(--amber)}
+p{margin:.3em 0}
+.dim{color:var(--dim)}
+.banner{border:2px solid var(--line);border-radius:12px;padding:10px 14px;margin:10px 0}
+.banner.off{border-color:#ffffff55}
+.banner.dry{border-color:var(--wait);background:#9ec5ff14}
+.banner.live{border-color:var(--amber);background:#f2c14e14}
+.banner .tag{display:inline-block;font-size:13px;letter-spacing:.08em;border:1px solid currentColor;border-radius:6px;padding:0 7px;margin-right:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+.card.blocked{border-style:dashed}
+.title{font-size:19px;line-height:1.3}
+.repo{color:var(--dim);font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chip{border:1px solid var(--line);border-radius:999px;padding:2px 11px;font-size:15px}
+.chip.ok{border-color:var(--ok);color:var(--ok)}
+.chip.bad{border-color:var(--bad);color:var(--bad)}
+.chip.wait{border-color:var(--wait);color:var(--wait)}
+ul.why{margin:.4em 0;padding-left:1.2em}
+.live-note{font-size:15px;color:var(--dim);margin:6px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+button{font:inherit;min-height:48px;padding:8px 18px;border-radius:12px;border:2px solid var(--line);background:#ffffff0d;color:var(--ink);cursor:pointer}
+button.yes{border-color:var(--ok);color:var(--ok)}
+button.no{border-color:var(--bad);color:var(--bad)}
+button.plain{border-color:var(--line)}
+button:disabled{opacity:.45;cursor:not-allowed}
+a{color:var(--amber)}
+.sheet{position:fixed;inset:0;background:#000b;display:none;align-items:flex-end;justify-content:center;z-index:5}
+.sheet.show{display:flex}
+.panel{background:#1c2040;border:2px solid var(--amber);border-radius:18px 18px 0 0;padding:18px 16px 26px;width:100%;max-width:760px}
+@media (min-width:700px){.sheet{align-items:center}.panel{border-radius:18px}}
+input{font:inherit;font-size:22px;letter-spacing:.3em;width:100%;min-height:52px;padding:6px 12px;border-radius:12px;border:2px solid var(--line);background:#0d0e15;color:var(--ink);margin:10px 0}
+.msg{margin:10px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--line)}
+.msg.ok{border-color:var(--ok)}.msg.bad{border-color:var(--bad)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+td{padding:5px 6px;border-bottom:1px solid #ffffff14;vertical-align:top}
+.example{display:none;border:2px dashed var(--amber);color:var(--amber);border-radius:10px;padding:6px 12px;margin:8px 0;text-align:center}
+</style>
+</head>
+<body>
+<div class="example" id="example">EXAMPLE DATA, not live. Nothing here is real and no button does anything.</div>
+<h1>Approvals desk</h1>
+<p class="dim" id="who"></p>
+<div class="banner off" id="banner" role="status"></div>
+<div id="today" class="dim"></div>
+<div id="locked" class="msg bad" style="display:none"></div>
+
+<h2>Waiting for you</h2>
+<div id="list"></div>
+
+<h2>Recent decisions</h2>
+<div id="recent"></div>
+
+<h2>Switch it off</h2>
+<p class="dim">This turns approvals off at once, on every device. Turning them back on can only be done on Core.</p>
+<button class="no" id="off">Turn approvals off</button>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+  <div class="panel">
+    <h2 id="sheet-title" style="margin-top:0"></h2>
+    <div id="sheet-body"></div>
+    <p class="dim" id="sheet-timer"></p>
+    <label for="pin" class="dim">Your PIN</label>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="64" aria-label="PIN">
+    <div id="sheet-msg"></div>
+    <div class="row"><button id="go" class="yes"></button><button id="cancel" class="plain">Cancel</button></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const EXAMPLE = new URLSearchParams(location.search).has("example");
+const HDR = {"Content-Type": "application/json", "X-Lockkeeper-Approve": "1"};
+const SAMPLE = {
+  mode: "dry-run", device: "Mac", pin_set: true, locked_until: null, today: {decisions: 1, limit: 10},
+  items: [
+    {id: "atlas-infra#312", repo: "atlas-infra", number: 312, title: "Show the moon phase in Ramone's window", url: "#", draft: false, head: "3f9a1c2",
+     what: ["the house page", "tests"], size: {files: 3, added: 96, removed: 12}, checks: "green", can_merge: true, can_close: true, reasons: [], reason_codes: [],
+     goes_live_text: "only the house page changes, when it next updates itself from main on Core and Forge."},
+    {id: "atlas-infra#314", repo: "atlas-infra", number: 314, title: "Make the stairs lift move more smoothly", url: "#", draft: false, head: "b81d07e",
+     what: ["the house page"], size: {files: 2, added: 40, removed: 18}, checks: "red", can_merge: false, can_close: true,
+     reasons: ["Some of its checks failed."], reason_codes: ["checks_red"], goes_live_text: null},
+    {id: "atlas-infra#315", repo: "atlas-infra", number: 315, title: "Retry the updater after a failed pull", url: "#", draft: false, head: "9c40aa1",
+     what: ["the house server code", "tests"], size: {files: 4, added: 130, removed: 9}, checks: "green", can_merge: false, can_close: true,
+     reasons: ["It changes something that runs or goes live, which always needs Atlas on GitHub."], reason_codes: ["would_go_live"], goes_live_text: null},
+    {id: "atlas-infra#316", repo: "atlas-infra", number: 316, title: "Add a rain sound to the kitchen", url: "#", draft: false, head: "e2d5518",
+     what: ["the house page"], size: {files: 2, added: 55, removed: 0}, checks: "green", can_merge: false, can_close: true,
+     reasons: ["There are open review comments that nobody has settled."], reason_codes: ["threads_open"], goes_live_text: null}
+  ],
+  recent: [
+    {at: "2026-12-25T11:02:10+00:00", event: "merged", repo: "atlas-infra", number: 309, device: "100.64.0.5"},
+    {at: "2026-12-25T10:40:51+00:00", event: "refused", repo: "atlas-infra", number: 311},
+    {at: "2026-12-24T22:15:03+00:00", event: "closed", repo: "atlas-infra", number: 298}
+  ]
+};
+
+const $ = id => document.getElementById(id);
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+
+async function api(path, body) {
+  if (EXAMPLE) return exampleApi(path, body);
+  const opts = body === undefined ? {} : {method: "POST", headers: HDR, body: JSON.stringify(body)};
+  try {
+    const r = await fetch(path, opts);
+    return await r.json();
+  } catch (e) { return {ok: false, error: "The desk could not be reached."}; }
+}
+function exampleApi(path, body) {
+  if (path === "/api/state") return SAMPLE;
+  if (path === "/api/prepare") {
+    const item = SAMPLE.items.find(i => i.repo === body.repo && i.number === body.number);
+    return {ok: true, ticket: "example", expires_in: 120, mode: "dry-run", item, action: body.action};
+  }
+  return {ok: true, practice: true, message: "Example only. Nothing happened."};
+}
+
+function when(iso) {
+  const d = new Date(iso); if (isNaN(d)) return "";
+  return d.toLocaleString([], {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
+}
+const WORDS = {merged: "Merged", closed: "Closed", would_merge: "Practice merge", would_close: "Practice close", refused: "Refused", failed: "GitHub said no",
+  pin_failed: "Wrong PIN", switched_off: "Switched off", mode_set: "Mode changed", started: "Desk started"};
+
+function banner(s) {
+  const b = $("banner"); b.replaceChildren();
+  const tag = el("span", "tag", s.mode === "live" ? "LIVE" : s.mode === "dry-run" ? "PRACTICE" : "OFF");
+  b.className = "banner " + (s.mode === "live" ? "live" : s.mode === "dry-run" ? "dry" : "off");
+  const text = s.mode === "live" ? "Decisions here are real. Yes merges on GitHub."
+    : s.mode === "dry-run" ? "Practice mode. Everything is checked and recorded, but nothing is merged or closed."
+    : "Approvals are switched off. Nothing here can change anything.";
+  b.append(tag, document.createTextNode(text));
+  if (!s.pin_set && s.mode !== "off") b.append(el("p", "dim", "No PIN has been set on Core yet, so every decision will be refused."));
+}
+
+function card(it, mode) {
+  const c = el("div", "card" + (it.can_merge ? "" : " blocked"));
+  c.append(el("div", "title", it.title));
+  const sub = el("div", "repo", it.repo + " #" + it.number + (it.head ? " (version " + it.head + ")" : "") + (it.draft ? ", draft" : ""));
+  c.append(sub);
+  const chips = el("div", "chips");
+  const checks = {green: ["Checks passed \u2713", "ok"], red: ["Checks failed \u2717", "bad"], pending: ["Checks running \u2026", "wait"], approval: ["Checks need approving on GitHub", "wait"], unknown: ["Checks not seen ?", "bad"]}[it.checks] || ["Checks not seen ?", "bad"];
+  chips.append(el("span", "chip " + checks[1], checks[0]));
+  if (it.size) chips.append(el("span", "chip", (it.size.files ?? "?") + " files, +" + (it.size.added ?? "?") + " \u2212" + (it.size.removed ?? "?")));
+  for (const w of it.what || []) chips.append(el("span", "chip", w));
+  c.append(chips);
+  if (it.can_merge) {
+    c.append(el("div", "live-note", "After merging: " + (it.goes_live_text || "nothing starts or goes live by itself.")));
+  } else {
+    const ul = el("ul", "why");
+    for (const r of it.reasons || []) ul.append(el("li", "", r));
+    c.append(el("div", "", "Why it cannot be merged here:"), ul);
+  }
+  const row = el("div", "row");
+  const yes = el("button", "yes", "Yes, merge it"); yes.disabled = !it.can_merge || mode === "off";
+  yes.addEventListener("click", () => start(it, "merge"));
+  const no = el("button", "no", "No, close it"); no.disabled = !it.can_close || mode === "off";
+  no.addEventListener("click", () => start(it, "close"));
+  const open = el("a", "", "Open on GitHub"); open.href = it.url; open.rel = "noreferrer"; open.style.alignSelf = "center";
+  row.append(yes, no, open);
+  c.append(row);
+  return c;
+}
+
+async function load() {
+  const s = await api("/api/state");
+  if (s.error) { $("list").replaceChildren(el("div", "msg bad", s.error)); return; }
+  $("who").textContent = "Signed in from your " + s.device + ".";
+  banner(s);
+  $("today").textContent = s.today.decisions + " of " + s.today.limit + " decisions used in the last 24 hours.";
+  const lk = $("locked");
+  if (s.locked_until) { lk.style.display = ""; lk.textContent = "Locked after wrong PINs until " + when(s.locked_until) + "."; } else lk.style.display = "none";
+  const list = $("list"); list.replaceChildren();
+  if (s.mode === "off") list.append(el("p", "dim", "Switched off, so nothing is listed."));
+  else if (!s.items.length) list.append(el("p", "dim", "Nothing is waiting."));
+  else { const ok = s.items.filter(i => i.can_merge), no = s.items.filter(i => !i.can_merge); for (const i of [...ok, ...no]) list.append(card(i, s.mode)); }
+  const rec = $("recent"); rec.replaceChildren();
+  if (!s.recent.length) rec.append(el("p", "dim", "No decisions yet."));
+  else { const t = el("table"); for (const r of s.recent) { const tr = el("tr"); tr.append(el("td", "dim", when(r.at)), el("td", "", (WORDS[r.event] || r.event) + (r.repo ? " " + r.repo + " #" + r.number : ""))); t.append(tr); } rec.append(t); }
+}
+
+let current = null, timer = null;
+async function start(it, action) {
+  const p = await api("/api/prepare", {repo: it.repo, number: it.number, action});
+  const sheet = $("sheet");
+  if (!p.ok) { current = null; open("Cannot do that here", p.reasons && p.reasons.length ? p.reasons : [p.error], false, action); return; }
+  current = {ticket: p.ticket, action, item: p.item, until: Date.now() + p.expires_in * 1000};
+  open(action === "merge" ? "Merge this change?" : "Close this change?", [p.item.title, p.item.repo + " #" + p.item.number + ", version " + p.item.head,
+    action === "merge" ? ("After merging: " + (p.item.goes_live_text || "nothing starts or goes live by itself.")) : "The branch is kept, so it can be reopened."], true, action);
+  if (p.mode === "dry-run") $("sheet-msg").replaceChildren(el("div", "msg", "Practice mode: this will be checked and recorded but not sent to GitHub."));
+  tick(); clearInterval(timer); timer = setInterval(tick, 1000);
+}
+function open(title, lines, withPin, action) {
+  $("sheet-title").textContent = title;
+  const body = $("sheet-body"); body.replaceChildren(); for (const l of lines) body.append(el("p", "", l));
+  $("sheet-msg").replaceChildren(); $("pin").value = "";
+  $("pin").style.display = withPin ? "" : "none"; document.querySelector("label[for=pin]").style.display = withPin ? "" : "none";
+  $("go").style.display = withPin ? "" : "none";
+  $("go").textContent = action === "merge" ? "Yes, merge it" : "Yes, close it";
+  $("go").className = action === "merge" ? "yes" : "no";
+  $("cancel").textContent = withPin ? "Cancel" : "Close";
+  $("sheet").classList.add("show");
+  if (withPin) setTimeout(() => $("pin").focus(), 50);
+}
+function tick() {
+  if (!current) { $("sheet-timer").textContent = ""; return; }
+  const left = Math.max(0, Math.round((current.until - Date.now()) / 1000));
+  $("sheet-timer").textContent = left ? "This confirmation lasts " + left + " more seconds." : "This confirmation has expired. Cancel and start again.";
+  $("go").disabled = left === 0;
+}
+function shut() { clearInterval(timer); current = null; $("sheet").classList.remove("show"); load(); }
+$("cancel").addEventListener("click", shut);
+$("go").addEventListener("click", async () => {
+  if (!current) return;
+  $("go").disabled = true;
+  const r = await api("/api/confirm", {ticket: current.ticket, pin: $("pin").value});
+  const m = $("sheet-msg"); m.replaceChildren();
+  const box = el("div", "msg " + (r.ok ? "ok" : "bad"), r.ok ? r.message : r.error);
+  m.append(box);
+  if (r.reasons) { const ul = el("ul", "why"); for (const x of r.reasons) ul.append(el("li", "", x)); m.append(ul); }
+  $("pin").value = "";
+  if (r.ok || !/PIN/.test(r.error || "")) { current = null; clearInterval(timer); $("go").style.display = "none"; $("pin").style.display = "none"; $("cancel").textContent = "Close"; $("sheet-timer").textContent = ""; }
+  else $("go").disabled = false;
+});
+$("off").addEventListener("click", async () => {
+  const r = await api("/api/off", {});
+  if (EXAMPLE) { open("Example", ["Nothing happened. In real use this turns approvals off."], false, "close"); return; }
+  load();
+});
+
+if (EXAMPLE) {
+  $("example").style.display = "block";
+  load().then(() => { if (location.hash === "#sheet") start(SAMPLE.items[0], "merge"); });
+} else {
+  load();
+  setInterval(() => { if (!$("sheet").classList.contains("show")) load(); }, 60000);
+}
+</script>
+</body>
+</html>

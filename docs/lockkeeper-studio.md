@@ -401,3 +401,7 @@ View-only changes to the page and to what the server counts.
 - The test bench holds only changes whose checks are really running. A finished change from a person that has no checks (or whose checks could not be read) now waits in Atlas's office and says so, instead of sitting on the bench with nobody testing it. Routine updates with nothing running wait in the parcel room, and Bumper shows as waiting unless one of them is being tested.
 - The lookout sign says what it cannot read, for example "4 fine, backups unseen", instead of "4 of 5 fine".
 - The page is arranged so the house comes first: a smaller header, a one-line "Do this next", four buttons in view (House sees, Today, What happened, Failed jobs) and one Menu for the rest. The old canal view button is gone (the `/canal` route still exists). Phone and TV mode are unchanged in behaviour.
+
+## Approving work from the house (built, off by default)
+
+A separate desk, not part of this read-only page: see `docs/lockkeeper/approvals.md`. The page only shows a plain "Approvals desk" link when started with `--approvals-url`, and stays GET only.

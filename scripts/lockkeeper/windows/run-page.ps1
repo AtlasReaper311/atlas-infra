@@ -8,7 +8,8 @@ param(
   [string]$CrewFile = "$env:USERPROFILE\.ramone\crew.json",
   [string]$TokenFile = "$env:USERPROFILE\.ramone\lockkeeper-github-token.dpapi",
   [int]$Port = 8787,
-  [int]$NotesPort = 8788
+  [int]$NotesPort = 8788,
+  [int]$ApprovalsPort = 0
 )
 $ErrorActionPreference = 'Stop'
 $ts = 'C:\Program Files\Tailscale\tailscale.exe'
@@ -35,4 +36,7 @@ $pyw = Join-Path (Split-Path $Python -Parent) 'pythonw.exe'
 if (-not (Test-Path $pyw)) { throw "pythonw.exe not found next to $Python" }
 $server = Join-Path $RepoRoot 'scripts\lockkeeper\server.py'
 # -Wait keeps this task "running" while the page runs, so the watchdog and the updater can end and restart it by task name.
-Start-Process -FilePath $pyw -WindowStyle Hidden -Wait -ArgumentList @('"' + $server + '"', '--host', $ip, '--port', "$Port", '--notes-url', ('http://' + $ip + ':' + $NotesPort + '/'))
+$pageArgs = @('"' + $server + '"', '--host', $ip, '--port', "$Port", '--notes-url', ('http://' + $ip + ':' + $NotesPort + '/'))
+# The approvals desk is a separate program. This only adds a plain link to it, and only when a port is given.
+if ($ApprovalsPort -gt 0) { $pageArgs += @('--approvals-url', ('http://' + $ip + ':' + $ApprovalsPort + '/')) }
+Start-Process -FilePath $pyw -WindowStyle Hidden -Wait -ArgumentList $pageArgs

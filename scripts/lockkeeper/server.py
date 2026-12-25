@@ -115,7 +115,14 @@ def notes_link(notes_url: str) -> str:
     return f'<a id="notes-link" href="{notes_url}" style="color:#f2c14e;font-weight:600;text-decoration:none">Leave a note</a>'
 
 
-def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "", house: House | None = None, weather: Weather | None = None) -> type[BaseHTTPRequestHandler]:
+def approvals_link(approvals_url: str) -> str:
+    """A plain link to the separate approvals desk. Off unless the address is given. The house page itself never decides anything."""
+    if not approvals_url.startswith(("http://", "https://")) or any(c in approvals_url for c in "\"'<>\\ "):
+        return ""
+    return f'<a id="approvals-link" href="{approvals_url}" style="color:#f2c14e;font-weight:600;text-decoration:none">Approvals desk</a>'
+
+
+def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "", house: House | None = None, weather: Weather | None = None, approvals_url: str = "") -> type[BaseHTTPRequestHandler]:
     cache: dict[str, Any] = {"at": 0.0, "body": None}
 
     class Handler(BaseHTTPRequestHandler):
@@ -133,7 +140,7 @@ def make_handler(provider: Callable[[], dict[str, Any]], notes_url: str = "", ho
         def do_GET(self) -> None:  # noqa: N802
             path = self.path.split("?", 1)[0]
             if path in {"/", "/index.html"}:
-                page = (STATIC / "index.html").read_text(encoding="utf-8").replace("<!--NOTES-LINK-->", notes_link(notes_url))
+                page = (STATIC / "index.html").read_text(encoding="utf-8").replace("<!--NOTES-LINK-->", notes_link(notes_url)).replace("<!--APPROVALS-LINK-->", approvals_link(approvals_url))
                 page = page.replace("<!--PRIVATE-ART-->", '<script src="static/js/atlas.js"></script>' if private_art(os.environ) else "")
                 self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
             elif path == "/canal":
@@ -195,6 +202,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--allow-any-interface", action="store_true")
     parser.add_argument("--selftest-interval", type=int, default=3600, help="seconds between self-tests (default 3600)")
     parser.add_argument("--notes-url", default="", help="address of the separate notes page, shown as a Leave a note link")
+    parser.add_argument("--approvals-url", default="", help="address of the separate approvals desk, shown as an Approvals desk link (off when empty)")
     args = parser.parse_args(argv)
     if args.host in {"0.0.0.0", "::"} and not args.allow_any_interface:
         print("refusing to bind every interface; use the Tailscale address", file=sys.stderr)
@@ -202,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
     house = House(dict(os.environ), repo_root=Path(__file__).resolve().parents[2], interval=args.selftest_interval)
     weather = Weather(dict(os.environ))
     weather.start()
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(build_canal, args.notes_url, house, weather))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(build_canal, args.notes_url, house, weather, args.approvals_url))
     house.page_probe = probe_for(args.host, args.port)
     loop = house.start_selftest_loop()
     print(f"lockkeeper studio view on http://{args.host}:{args.port} (read only)")
