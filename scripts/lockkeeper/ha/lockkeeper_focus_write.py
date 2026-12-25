@@ -25,10 +25,8 @@ def main(argv):
         return 1
     room = raw.get("room")
     if room is None:
-        try:
+        if os.path.exists(OUT):
             os.remove(OUT)
-        except FileNotFoundError:
-            pass
         return 0
     seconds = raw.get("seconds")
     if room not in ROOMS or isinstance(seconds, bool) or not isinstance(seconds, (int, float)):

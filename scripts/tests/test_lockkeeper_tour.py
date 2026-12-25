@@ -154,7 +154,7 @@ class PackageTests(unittest.TestCase):
         self.assertTrue(all(name.startswith("Ramone") for name in sentences["intents"]))
         self.assertEqual(pkg["rest_command"]["lockkeeper_tour"]["method"], "get")
         self.assertIn("script.turn_on", json.dumps(pkg["intent_script"]["RamoneHouseTour"]))
-        self.assertTrue(set(tour.ROOMS) == set(load_focus_writer().ROOMS))
+        self.assertEqual(set(tour.ROOMS), set(load_focus_writer().ROOMS))
 
 
 if __name__ == "__main__":
