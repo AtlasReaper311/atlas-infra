@@ -134,6 +134,14 @@ class FocusWriterTests(unittest.TestCase):
             self.assertEqual(mod.main(["x", arg]), 0)
 
 
+def pytest_yaml():
+    try:
+        import yaml  # noqa: PLC0415
+    except ImportError:
+        return None
+    return yaml
+
+
 class PackageTests(unittest.TestCase):
     def test_package_and_sentences_parse_and_agree(self) -> None:
         try:
