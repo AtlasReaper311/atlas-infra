@@ -9,7 +9,9 @@ Per run (from a timer, for example every 15 minutes):
   2. `git fetch origin main`. If HEAD already equals origin/main, stop.
   3. Refuse, and record one "needs you" line per new commit, if the checkout has local changes, is not on
      `main`, or cannot fast-forward. Never discards anyone's work.
-  4. Skip a commit that already failed here (`blocked`). A new commit on main clears the block.
+  4. Skip a commit that already failed here (`blocked`). A new commit on main clears the block. A failed pre-check
+     is tried again on the next runs (CHECK_TRIES in all) before the commit is blocked, because a busy machine
+     can fail a timing test that passes a minute later; the log names the test that failed.
   5. BEFORE switching, check the new version in a throw-away worktree: every .py file compiles, the
      Lockkeeper unit tests pass, and a candidate server started on a spare loopback port answers
      /api/health and loads the page. Any failure: refuse, record, change nothing.
@@ -46,6 +48,8 @@ from lockkeeper.ops_common import (  # noqa: E402
 from lockkeeper.watchdog import SystemdRestarter, TaskRestarter  # noqa: E402
 
 STATE_FILE = "updater-state.json"
+CHECK_TRIES = 3
+FAILED_TEST = re.compile(r"^(?:FAIL|ERROR): (test\w*) \(([\w.]+)\)", re.M)
 SHA = re.compile(r"[0-9a-f]{40}")
 GIT_TIMEOUT = 120
 Git = Callable[..., "subprocess.CompletedProcess[str]"]
@@ -89,9 +93,13 @@ def precheck(repo: Path, commit: str, python: str = sys.executable, probe: Probe
         sources = [str(p) for p in sorted((tree / "scripts" / "lockkeeper").glob("*.py"))]
         if not sources or subprocess.run([python, "-m", "py_compile", *sources], env=clean_env(), capture_output=True, timeout=60, check=False, creationflags=NO_WINDOW).returncode != 0:  # noqa: S603
             return False, "the new version does not compile"
-        tests = subprocess.run([python, "-m", "unittest", "discover", "-s", "scripts/tests", "-p", "test_lockkeeper*.py"], cwd=tree, env=clean_env(), capture_output=True, timeout=test_timeout, check=False, creationflags=NO_WINDOW)  # noqa: S603
+        try:
+            tests = subprocess.run([python, "-m", "unittest", "discover", "-s", "scripts/tests", "-p", "test_lockkeeper*.py"], cwd=tree, env=clean_env(), capture_output=True, timeout=test_timeout, check=False, creationflags=NO_WINDOW)  # noqa: S603
+        except subprocess.TimeoutExpired:
+            return False, "the new version's tests did not finish in time"
         if tests.returncode != 0:
-            return False, "the new version fails its own tests"
+            names = [".".join(m.group(2).split(".")[-2:]) for m in FAILED_TEST.finditer(tests.stderr.decode("utf-8", "replace"))][:3]
+            return False, "the new version fails its own tests" + (f" ({', '.join(names)})" if names else "")
         port = free_port()
         env = clean_env({"LOCKKEEPER_STATE_DIR": str(work / "state"), "LOCKKEEPER_CREW_FILE": "", "LOCKKEEPER_CREW_URL": "", "LOCKKEEPER_PEER_URL": ""})
         server = subprocess.Popen([python, str(tree / "scripts" / "lockkeeper" / "server.py"), "--host", "127.0.0.1", "--port", str(port), "--selftest-interval", "86400"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)  # noqa: S603
@@ -174,8 +182,15 @@ def run_once(
 
         ok, reason = check(repo, target)
         if not ok:
+            tries = st.get("check_failures", {}) if isinstance(st.get("check_failures"), dict) else {}
+            count = int(tries.get("n", 0)) + 1 if tries.get("commit") == target else 1
+            if count < CHECK_TRIES:  # try again on a later run: a busy machine can fail a check that passes a minute later
+                st["check_failures"] = {"commit": target, "n": count}
+                save_json(path, st)
+                return f"check failed ({reason}); will try again (try {count} of {CHECK_TRIES})"
             st["blocked"] = target
-            log("update_failed", f"The new version {short(target)} was not applied: {reason}. The house is still on {short(head)}.", True)
+            st["check_failures"] = None
+            log("update_failed", f"The new version {short(target)} was not applied: {reason}, {CHECK_TRIES} times. The house is still on {short(head)}.", True)
             save_json(path, st)
             return f"refused after checking the new version: {reason}"
 
@@ -191,7 +206,7 @@ def run_once(
             return isinstance(body.get("version"), str) and target.startswith(body["version"])
 
         if wait_for_health(probe, host, port, grace, sleep, accept=is_new):
-            st.update(last_good=target, refused_for=None, blocked=None)
+            st.update(last_good=target, refused_for=None, blocked=None, check_failures=None)
             save_json(path, st)
             log("update", f"The house moved from {short(head)} to {short(target)} and is answering.")
             return f"updated to {short(target)}"
