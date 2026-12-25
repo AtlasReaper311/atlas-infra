@@ -114,6 +114,33 @@ def ramone_mood(env: dict[str, str], now: datetime.datetime) -> str | None:
     return word if 0 <= age <= FEELING_FRESH_HOURS * 3600 and word in MOODS else None
 
 
+CORNER_MAX_MINUTES = 90
+
+
+def corner_playing(env: dict[str, str], now: datetime.datetime, music_playing: bool) -> bool | None:
+    """Is Ramone's Corner (his own playlist) the thing playing: True, False, or None when it cannot be read.
+
+    Home Assistant says whether Spotify is playing; the small file LOCKKEEPER_CORNER_FILE, written by Ramone's playlist
+    tool, says when he started or stopped it. Only two times are read, never a track or a name. It counts as playing
+    only if Spotify is playing, the last start is within CORNER_MAX_MINUTES and nothing stopped it after.
+    """
+    if not music_playing:
+        return False
+    raw = _read_json(env.get("LOCKKEEPER_CORNER_FILE", ""))
+    if raw is None:
+        return None
+    try:
+        started = float(raw["started_at"])
+        stopped = raw.get("stopped_at")
+        stopped = float(stopped) if stopped is not None else None
+    except (KeyError, TypeError, ValueError):
+        return None
+    if stopped is not None and stopped >= started:
+        return False
+    age = now.timestamp() - started
+    return 0 <= age <= CORNER_MAX_MINUTES * 60
+
+
 def either(first: bool | None, second: bool | None) -> bool | None:
     """True if either says so, False if neither says so and one is known, otherwise unknown."""
     if first is True or second is True:
@@ -151,6 +178,7 @@ def _build_from_home_file(env: dict[str, str], now: datetime.datetime) -> dict[s
         music = {"playing": music_raw["playing"]}
         if music["playing"]:
             music.update({"title": clean_text(music_raw.get("title")), "artist": clean_text(music_raw.get("artist"))})
+        music["ramones_corner_playing"] = corner_playing(env, now, music["playing"])
     return {
         "schema": 1,
         "read_at": written.astimezone().strftime("%H:%M"),

@@ -39,6 +39,50 @@ FULL = {
 }
 
 
+class CornerPlayingTests(unittest.TestCase):
+    def corner(self, tmp, started_ago=600, stopped_after=None, music=True, with_file=True):
+        env = write(tmp, {"music": {"playing": music, "title": "x", "artist": "y"}})
+        if with_file:
+            path = Path(tmp) / "corner.json"
+            started = NOW.timestamp() - started_ago
+            path.write_text(json.dumps({"started_at": started, "stopped_at": None if stopped_after is None else started + stopped_after}), encoding="utf-8")
+            env["LOCKKEEPER_CORNER_FILE"] = str(path)
+        return home.build(env, NOW)["music"]
+
+    def test_true_when_spotify_plays_and_it_was_started_recently(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIs(self.corner(tmp)["ramones_corner_playing"], True)
+
+    def test_false_when_stopped_after_start_or_too_old_or_spotify_not_playing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIs(self.corner(tmp, stopped_after=60)["ramones_corner_playing"], False)
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIs(self.corner(tmp, started_ago=3 * 3600)["ramones_corner_playing"], False)
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self.corner(tmp, music=False), {"playing": False, "ramones_corner_playing": False})
+
+    def test_unknown_when_file_missing_unset_or_broken(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(self.corner(tmp, with_file=False)["ramones_corner_playing"])
+        with tempfile.TemporaryDirectory() as tmp:
+            env = write(tmp, {"music": {"playing": True, "title": "x", "artist": "y"}})
+            for body in ("not json", json.dumps({"started_at": "soon"}), json.dumps([])):
+                (Path(tmp) / "c.json").write_text(body, encoding="utf-8")
+                env["LOCKKEEPER_CORNER_FILE"] = str(Path(tmp) / "c.json")
+                self.assertIsNone(home.build(env, NOW)["music"]["ramones_corner_playing"])
+            env["LOCKKEEPER_CORNER_FILE"] = str(Path(tmp) / "absent.json")
+            self.assertIsNone(home.build(env, NOW)["music"]["ramones_corner_playing"])
+
+    def test_no_music_at_all_stays_unknown_and_nothing_else_leaks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env = write(tmp, {})
+            (Path(tmp) / "c.json").write_text(json.dumps({"started_at": NOW.timestamp(), "track": "secret"}), encoding="utf-8")
+            env["LOCKKEEPER_CORNER_FILE"] = str(Path(tmp) / "c.json")
+            out = home.build(env, NOW)
+        self.assertIsNone(out["music"])
+        self.assertNotIn("secret", json.dumps(out))
+
+
 class BuildTests(unittest.TestCase):
     def test_full_file_gives_the_agreed_shape(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -71,7 +115,7 @@ class BuildTests(unittest.TestCase):
     def test_paused_music_has_no_title(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out = home.build(write(tmp, {"music": {"playing": False, "title": "secret", "artist": "x"}}), NOW)
-        self.assertEqual(out["music"], {"playing": False})
+        self.assertEqual(out["music"], {"playing": False, "ramones_corner_playing": False})
 
     def test_birthday_comes_from_private_settings_and_the_date_is_not_returned(self) -> None:
         env = {"LOCKKEEPER_BIRTHDAY": "12-24"}
