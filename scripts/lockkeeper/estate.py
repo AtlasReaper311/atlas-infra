@@ -15,8 +15,9 @@ Rules, tested:
   * Only a fixed list of plain fields is copied. No hostnames, addresses, paths, people,
     health or money values leave this module. Detail text is rebuilt from fixed phrases,
     never copied from a source.
-  * Backups have no readable feed today, so they are always "unknown" and listed under
-    `not_connected`. The repository's backup audit is fixture-only and is not evidence.
+  * Backups are read from the copies themselves (see `backups.py`). With no backup sets configured they
+    are "unknown" and listed under `not_connected`. The repository's backup audit is fixture-only and is
+    not evidence.
   * Reading is pure apart from the injected fetcher. Nothing is written.
 """
 
@@ -25,6 +26,11 @@ from __future__ import annotations
 import datetime
 import re
 from typing import Any, Callable
+
+try:
+    from lockkeeper import backups as backups_mod
+except ImportError:  # run as a script from its own folder
+    import backups as backups_mod  # type: ignore[no-redef]
 
 Fetcher = Callable[[str, dict[str, str]], Any]
 
@@ -269,7 +275,11 @@ def build_estate(
         forge_items = [self_row] if self_row is not None else []
         groups["pc"].append(peer_row)
     groups["forge"] = forge_items
-    groups["backups"] = [cant_see("backups", "Backups", "no backup feed exists yet", "none")]
+    rows = backups_mod.backup_items(env, now)
+    if rows is None:
+        groups["backups"] = [cant_see("backups", "Backups", "no backup feed exists yet", "none")]
+    else:
+        groups["backups"] = [item(r["id"], r["label"], r["state"], r["detail"], age_seconds=r["age_seconds"], source=r["source"]) for r in rows]
 
     out_groups = []
     for gid in GROUP_ORDER:
@@ -290,5 +300,5 @@ def build_estate(
             "peer_house": peer_src,
             "pc_reader": {"state": "ok" if isinstance(crew, dict) and crew.get("available") else "fog", "reason": None if isinstance(crew, dict) and crew.get("available") else str((crew or {}).get("reason", "unavailable"))[:30] if isinstance(crew, dict) else "unavailable"},
         },
-        "not_connected": [NOT_CONNECTED_BACKUPS],
+        "not_connected": [NOT_CONNECTED_BACKUPS] if rows is None else [],
     }

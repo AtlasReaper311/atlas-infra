@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -91,6 +92,51 @@ class EstateTests(unittest.TestCase):
         self.assertEqual((b["state"], b["seen"], b["total"]), ("unknown", 0, 1))
         self.assertTrue(b["items"][0]["detail"].startswith("can't see"))
         self.assertTrue(any("Backups" in n for n in p["not_connected"]))
+
+    def test_backups_read_the_copies_themselves(self) -> None:
+        from lockkeeper import backups
+
+        now = NOW
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            fresh = base / "fresh-1.tgz"
+            fresh.write_bytes(b"x" * 2000)
+            old = base / "old-1.tgz"
+            old.write_bytes(b"x" * 2000)
+            empty = base / "empty-1.tgz"
+            empty.write_bytes(b"")
+            stamp = now.timestamp()
+            os.utime(fresh, (stamp - 3 * 3600, stamp - 3 * 3600))
+            os.utime(old, (stamp - 30 * 3600, stamp - 30 * 3600))
+            os.utime(empty, (stamp - 3600, stamp - 3600))
+            sets = [
+                {"id": "fresh", "label": "Fresh", "glob": str(base / "fresh-*.tgz"), "max_age_hours": 24, "min_bytes": 1000, "where": "same_disk"},
+                {"id": "late", "label": "Late", "glob": str(base / "old-*.tgz"), "max_age_hours": 24, "min_bytes": 1000},
+                {"id": "gone", "label": "Gone", "glob": str(base / "nothing-*.tgz"), "max_age_hours": 24},
+                {"id": "empty", "label": "Empty", "glob": str(base / "empty-*.tgz"), "max_age_hours": 24, "min_bytes": 1000},
+            ]
+            cfg = base / "sets.json"
+            cfg.write_text(json.dumps(sets), encoding="utf-8")
+            rows = {r["id"]: r for r in backups.backup_items({backups.SETS_ENV: str(cfg)}, now)}
+            self.assertEqual(rows["fresh"]["state"], "ok")
+            self.assertIn("on the same disk as the original", rows["fresh"]["detail"])
+            self.assertEqual(rows["late"]["state"], "warn")
+            self.assertEqual(rows["gone"]["state"], "bad")
+            self.assertEqual(rows["empty"]["state"], "bad")
+            for r in rows.values():
+                self.assertNotIn(str(base), r["detail"])
+                self.assertNotIn(".tgz", r["detail"])
+
+    def test_backup_sets_missing_or_broken_stay_unknown(self) -> None:
+        from lockkeeper import backups
+
+        with tempfile.TemporaryDirectory() as d:
+            broken = Path(d) / "sets.json"
+            broken.write_text("not json", encoding="utf-8")
+            for env in ({}, {backups.SETS_ENV: str(Path(d) / "absent.json")}, {backups.SETS_ENV: str(broken)}):
+                self.assertIsNone(backups.backup_items(env, NOW))
+        p = build()
+        self.assertEqual(group(p, "backups")["state"], "unknown")
 
     def test_unreadable_public_status_is_unknown_not_ok(self) -> None:
         p = build(down=["/v1/stats"])
