@@ -503,7 +503,7 @@ class DeskTests(DeskCase):
         item = self.desk.state(DEVICE)["items"][0]
         self.assertFalse(item["can_merge"])
         self.assertTrue(item["can_close"])
-        self.assertEqual(item["reasons"], ["There are open review comments that nobody has settled."])
+        self.assertEqual(item["reasons"], ["There are unresolved review comments, even old ones on lines that have since changed. GitHub will not merge until each is resolved."])
 
     def test_unreadable_github_is_never_a_yes(self):
         self.mode("live")

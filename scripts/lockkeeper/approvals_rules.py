@@ -31,7 +31,7 @@ REASON_TEXT = {
     "checks_approval": "Its checks are waiting for someone to press Approve and run on GitHub.",
     "checks_unknown": "The house could not see its checks, so it will not guess.",
     "not_clean": "GitHub says it is not ready to merge (a check is missing, it is behind main or it conflicts).",
-    "threads_open": "There are open review comments that nobody has settled.",
+    "threads_open": "There are unresolved review comments, even old ones on lines that have since changed. GitHub will not merge until each is resolved.",
     "threads_unreadable": "The house could not read the review comments, so it will not guess.",
     "changes_requested": "A reviewer asked for changes.",
     "would_go_live": "It changes something that runs or goes live, which always needs Atlas on GitHub.",

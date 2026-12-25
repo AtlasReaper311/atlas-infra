@@ -95,7 +95,7 @@ const SAMPLE = {
      reasons: ["It changes something that runs or goes live, which always needs Atlas on GitHub."], reason_codes: ["would_go_live"], goes_live_text: null},
     {id: "atlas-infra#316", repo: "atlas-infra", number: 316, title: "Add a rain sound to the kitchen", url: "#", draft: false, head: "e2d5518",
      what: ["the house page"], size: {files: 2, added: 55, removed: 0}, checks: "green", can_merge: false, can_close: true,
-     reasons: ["There are open review comments that nobody has settled."], reason_codes: ["threads_open"], goes_live_text: null}
+     reasons: ["There are unresolved review comments, even old ones on lines that have since changed. GitHub will not merge until each is resolved."], reason_codes: ["threads_open"], goes_live_text: null}
   ],
   recent: [
     {at: "2026-12-25T11:02:10+00:00", event: "merged", repo: "atlas-infra", number: 309, device: "100.64.0.5"},
