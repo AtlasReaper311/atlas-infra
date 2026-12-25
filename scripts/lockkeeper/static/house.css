@@ -126,3 +126,7 @@ body.tv::after{content:"";position:fixed;inset:0;background:#000;opacity:.12;poi
  .next b{max-width:none}.next span{overflow:visible}.next small{display:block}.next button{margin-left:0}
  #menu{position:static;width:auto;max-width:100%;justify-content:flex-start;margin:6px 0 0;box-shadow:none}
 }
+
+/* The morning box and the replay bar sit at the bottom, over the water, so they never cover the buttons at the top. */
+#morning,#replay{top:auto;bottom:84px}
+@media(max-width:700px){#morning,#replay{bottom:14px}}

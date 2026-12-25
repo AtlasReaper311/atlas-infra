@@ -417,3 +417,21 @@ test("menu holds the extra buttons, opens and closes, and the old canal button i
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test("morning box and replay bar cover none of the top buttons, headline or Do this next at any width", async () => {
+  const ev = { events: [{ ts: "2026-12-25T02:10:00Z", text: "A deploy finished", tone: "ok" }] };
+  for (const [w, h] of [[1000, 700], [1280, 720], [1440, 900], [1920, 1080], [390, 844]]) {
+    const { page, ctx } = await morning("2026-12-25T08:00:00Z", ev);
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(400);
+    const hit = async (box) => page.evaluate((b) => {
+      const m = document.querySelector(b).getBoundingClientRect();
+      return [...document.querySelectorAll("#head,#next,#pills .pill,#pills,#sub")].filter((e) => e.offsetParent !== null).filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && !(r.right <= m.left || r.left >= m.right || r.bottom <= m.top || r.top >= m.bottom); }).map((e) => e.id || e.textContent.slice(0, 20));
+    }, box);
+    assert.deepEqual(await hit("#morning"), [], "morning box at " + w);
+    await page.click("#mwatch");
+    await page.waitForTimeout(300);
+    assert.deepEqual(await hit("#replay"), [], "replay bar at " + w);
+    await ctx.close();
+  }
+});
