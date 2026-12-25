@@ -27,13 +27,26 @@ from typing import Any, Callable
 Fetch = Callable[[str, dict[str, Any] | None], dict[str, Any]]
 
 
+def waits_for_atlas(b: dict[str, Any]) -> bool:
+    """The same rule as the page: Atlas decides on any finished change of a person that is not failing and
+    not being checked right now. That includes changes with no automatic checks at all."""
+    return b.get("stage") not in ("shipped", "waiting") and not b.get("routine") and b.get("checks") not in ("red", "pending")
+
+
+def merged_today(canal: dict[str, Any], boats: list[dict[str, Any]]) -> int:
+    """Merged since midnight in London. The server's own count when it has one, so it stays true above 100."""
+    mt = canal.get("merged_today")
+    count = mt.get("count") if isinstance(mt, dict) else None
+    return count if isinstance(count, int) and not isinstance(count, bool) and count >= 0 else sum(1 for b in boats if b.get("stage") == "shipped")
+
+
 def facts(canal: dict[str, Any]) -> dict[str, Any]:
     """Count what matters from the canal JSON. Unreadable sources are reported, never counted as zero."""
     boats = canal.get("boats") or []
     open_ = [b for b in boats if b.get("stage") != "shipped"]
     approval = [b for b in open_ if b.get("checks") == "approval"]
     red = [b for b in open_ if b.get("checks") == "red"]
-    ready = [b for b in open_ if b.get("stage") == "ready" and not b.get("routine") and b.get("checks") != "approval"]
+    waiting = [b for b in open_ if waits_for_atlas(b)]
     drawer = canal.get("drawer") or {}
     sources = canal.get("sources") or {}
     pr_source = str(sources.get("pull_requests", ""))
@@ -44,10 +57,10 @@ def facts(canal: dict[str, Any]) -> dict[str, Any]:
         unreadable.append("failed jobs")
     return {
         "read_at": canal.get("read_at") or canal.get("generated_at"),
-        "shipped": sum(1 for b in boats if b.get("stage") == "shipped"),
+        "shipped": merged_today(canal, boats),
         "open": len(open_),
         "drafts": sum(1 for b in open_ if b.get("stage") == "waiting"),
-        "need_you": [f'{b["repo"]} #{b["number"]}' for b in approval + ready],
+        "need_you": [f'{b["repo"]} #{b["number"]}' for b in waiting],
         "approval": [f'{b["repo"]} #{b["number"]}' for b in approval],
         "failed_checks": [f'{b["repo"]} #{b["number"]}' for b in red],
         "routine": sum(1 for b in open_ if b.get("routine")),
@@ -75,7 +88,7 @@ def plain_report(f: dict[str, Any]) -> str:
         lines.append(f'{f["drawer_count"]} failed job(s) in the drawer.')
     elif f["drawer_state"] == "empty":
         lines.append("No failed jobs in the drawer.")
-    lines.append(f'{f["open"]} open changes ({f["drafts"]} drafts, {f["routine"]} routine). {f["shipped"]} shipped in the last day.')
+    lines.append(f'{f["open"]} open changes ({f["drafts"]} drafts, {f["routine"]} routine). {f["shipped"]} merged today.')
     return "\n".join(lines)
 
 

@@ -24,6 +24,20 @@ class VoiceTests(unittest.TestCase):
         m, _ = cv.decide(canal([boat(1, "green", "shipped")]), NOON, OLD)
         self.assertIsNone(m)
 
+    def test_finished_change_with_no_checks_is_waiting_for_atlas(self):
+        m, _ = cv.decide(canal([boat(8, "unknown", "checking")]), NOON, OLD)
+        self.assertEqual(m["username"], "Sparks")
+        self.assertIn("no automatic checks", m["content"])
+        m, _ = cv.decide(canal([boat(9, "pending", "checking")]), NOON, OLD)
+        self.assertIsNone(m)
+
+    def test_daily_line_counts_waiting_and_merged_today(self):
+        c = canal([boat(8, "unknown", "checking")])
+        c["merged_today"] = {"count": 12, "zone": "Europe/London"}
+        line = cv.daily_line(c, NOON)
+        self.assertIn("1 waiting for your yes", line)
+        self.assertIn("12 merged today", line)
+
     def test_failed_checks_post_without_title_or_mentions(self):
         m, _ = cv.decide(canal([boat(7)]), NOON, OLD)
         self.assertEqual(m["username"], "Sparks")
