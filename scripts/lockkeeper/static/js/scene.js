@@ -13,7 +13,7 @@ function build(){const st=$("#stage"),w=$("#world");vert=innerWidth<=760||innerW
  skyKey=backKey="";
  svg.innerHTML=`<defs><filter id="gray"><feColorMatrix type="saturate" values="0"/></filter></defs><g id="hits">${ROOMS.map(r=>{const [x,y,a,b]=BOX[r.id];return `<rect data-room="${r.id}" x="${x}" y="${y}" width="${a}" height="${b}" rx="3" fill="#fff" fill-opacity="0"/>`;}).join("")}</g>
   <path id="rope" stroke="#aeb9cc" stroke-width="2"/><g id="lift" pointer-events="none"><rect x="933" y="-66" width="48" height="66" rx="3" fill="#6d4326" stroke="#0c0b14" stroke-width="2.4"/><rect x="938" y="-60" width="38" height="54" rx="2" fill="#f1c27a"/><path d="M938,-6 V-60 M976,-6 V-60 M938,-33 H976" stroke="#0c0b14" stroke-width="1.6" opacity=".5"/><path d="M933,-3 H981" stroke="#c98d50" stroke-width="5"/></g>
-  <g id="home" pointer-events="none"></g><g id="hands" pointer-events="none"></g><g id="near" pointer-events="none"></g><g id="dyn"></g><g id="boats" pointer-events="none"><g id="boat"></g><g id="rowboat"></g></g><g id="homefront" pointer-events="none"></g><g id="overlay" pointer-events="none"></g>`;
+  <g id="home" pointer-events="none"></g><g id="hands" pointer-events="none"></g><g id="near" pointer-events="none"></g><g id="secrets"></g><g id="dyn"></g><g id="boats" pointer-events="none"><g id="boat"></g><g id="rowboat"></g></g><g id="homefront" pointer-events="none"></g><g id="overlay" pointer-events="none"></g>`;
  dynG=$("#dyn");svg.querySelectorAll("[data-room]").forEach(e=>e.addEventListener("click",()=>pickRoom(e.dataset.room)));paintLift();
  LIVE.crates.clear();LIFT.user=null;
  WK=CREW.map(c=>{const g=document.createElementNS(SVGNS,"g"),inner=document.createElementNS(SVGNS,"g");g.setAttribute("class","wk");g.dataset.id=c.id;g.appendChild(inner);dynG.appendChild(g);g.addEventListener("click",e=>{e.stopPropagation();pickWorker(c.id);});return{c,g,inner,px:null,py:null,state:"off",room:c.home};});CRT={};
@@ -74,7 +74,7 @@ function apply(snap){if(!dynG)return;paintSky();paintBack();paintHands();const p
  // people in front of crates, higher crates in front of the ones below them
  [...WK.map(w=>[w.g,2000]),...Object.values(CRT).map(o=>[o.g,-(o.y||0)])].sort((a,b)=>a[1]-b[1]).forEach(e=>{if(e[0]!==document.activeElement)dynG.appendChild(e[0]);});
  overlays(counts,plan,lost);words();paintNext();paintHealth();paintLamp();a11y();const wx=$("#wx");if(wx)wx.textContent=skyWords()+(typeof homeWords==="function"?" "+homeWords():"");
- if(typeof paintHome==="function")paintHome(!!snap);}
+ if(typeof paintHome==="function")paintHome(!!snap);if(typeof paintSecrets==="function")paintSecrets();}
 /* the short line on each room's sign: colour, words, and whether it should pulse */
 function signFor(id,plan,counts,lost){const n=counts[id]||0,grey="#8f98ab",amber="#ffb43a",green="#48d183",red="#ff5f4f",here=CREW.filter(c=>plan[c.id].room===id),busy=here.filter(c=>plan[c.id].st==="work").length,cant=[grey,"can\u2019t see"];
  if(lost&&["workshop","testing","parcels","office","dock"].includes(id))return cant;

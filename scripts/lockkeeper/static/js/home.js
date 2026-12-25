@@ -10,7 +10,7 @@ const ACTIVITIES=["resting","listening","thinking","speaking","using_tool"];
 const LAMP_MOODS=["calm","happy","thoughtful","tired","annoyed"];
 /* one tidy reading. Everything unknown unless it was really read and is fresh */
 function homeNow(){const h=HOME&&HOME.stale===false?HOME:{},l=h.lights||{},m=h.music,lamp=k=>{const q=l[k];if(!q||bool(q.on)===null)return null;return q.on?(typeof q.level==="number"&&isFinite(q.level)?Math.max(.15,Math.min(1,q.level/100)):1):0;};
- return{at:bool(h.at_home),gaming:bool(h.gaming),lamps:{office:lamp("main"),break:lamp("floor"),lookout:lamp("tv")},music:m&&m.playing===true?{title:typeof m.title==="string"?m.title:"",artist:typeof m.artist==="string"?m.artist:""}:null,mood:LAMP_MOODS.includes(h.ramone_mood)?h.ramone_mood:null,activity:ACTIVITIES.includes(h.ramone_activity)?h.ramone_activity:null,party:!!HOME&&HOME.occasion==="birthday"};} // the date is private to the server and is right even when the home reading is old
+ return{at:bool(h.at_home),gaming:bool(h.gaming),lamps:{office:lamp("main"),break:lamp("floor"),lookout:lamp("tv")},music:m&&m.playing===true?{title:typeof m.title==="string"?m.title:"",artist:typeof m.artist==="string"?m.artist:""}:null,corner:!!(m&&m.ramones_corner_playing===true),mood:LAMP_MOODS.includes(h.ramone_mood)?h.ramone_mood:null,activity:ACTIVITIES.includes(h.ramone_activity)?h.ramone_activity:null,party:!!HOME&&HOME.occasion==="birthday"};} // the date is private to the server and is right even when the home reading is old
 function birthday(){return homeNow().party;}
 function ramoneActivity(){return homeNow().activity;}
 /* the same day always gives the same answer, so nothing jumps about when the page reloads */
