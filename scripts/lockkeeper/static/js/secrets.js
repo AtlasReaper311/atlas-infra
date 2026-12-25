@@ -20,8 +20,8 @@ function recordSVG(on){
  <g transform="translate(1772 864) scale(1 .3)"><g class="rec${on?" spin":""}"><circle r="16" fill="#17151f" stroke="#7f76a8" stroke-width="1.600"/><circle r="11" fill="none" stroke="#2c2840" stroke-width="1"/><circle r="5.500" fill="#e04f6e"/><circle cx="12" cy="0" r="1.800" fill="#ffd6f0"/><path d="M0,-16 V-6" stroke="#2c2840" stroke-width="1"/></g></g>
  <path d="${arm}" fill="none" stroke="#0c0b14" stroke-width="4" stroke-linecap="round"/><path d="${arm}" fill="none" stroke="#e9e4f2" stroke-width="1.800" stroke-linecap="round"/><circle cx="1802" cy="862" r="3" fill="#c9a23a" stroke="#0c0b14" stroke-width="1.400"/></g>`;}
 /* ============ a special day ============
-   The page only knows that /api/home says occasion "special day"; the date lives in private config on the server and is never in this repo.
-   Ramone does his own quiet thing: a small wrapped gift by the seat he keeps, one candle on his table, and a paper lantern that drifts up from the jetty now and then. Nothing here moves fast. */
+   The page only knows that /api/home reports an occasion; the date lives in private config on the server and is never in this repo.
+   The extras are small, slow and quiet. */
 function specialSVG(){
  return `<g pointer-events="none"><g transform="translate(1724 876)"><rect width="18" height="14" rx="1.500" fill="#4f7f74" stroke="#0c0b14" stroke-width="1.800"/><path d="M9,0 V14 M0,6 H18" stroke="#ffe08a" stroke-width="2.200"/><path d="M9,0 q-6,-6 -8,-1 q2,4 8,1 q6,3 8,-1 q-2,-5 -8,1" fill="#ffe08a" stroke="#0c0b14" stroke-width="1.200"/></g>
  <g transform="translate(1644 867)"><rect x="-2" y="-10" width="4" height="10" fill="#f6f4fb" stroke="#0c0b14" stroke-width="1.400"/><g class="flame"><path d="M0,-11 q-3,-4 0,-9 q3,5 0,9z" fill="#ffd37a" stroke="#0c0b14" stroke-width="1"/></g></g>

@@ -569,7 +569,7 @@ test("Christmas flakes need a real, known, dry reading: an unknown weather shows
   await ctx.close();
 });
 
-test("special day: Ramone's quiet gift, candle and lantern, a tappable cake and one volley of fireworks, only when the server says so", async () => {
+test("special day: the extras appear, once, only when the server reports an occasion", async () => {
   const day = { ...homeBody(null), occasion: "birthday" };
   const { page, ctx, errors } = await open({ width: 1440, height: 900 }, { home: day, hash: "#noxmas" });
   assert.equal(await page.locator("#secrets .lantern").count(), 1);
@@ -588,7 +588,7 @@ test("special day: Ramone's quiet gift, candle and lantern, a tappable cake and 
   await plain.ctx.close();
 });
 
-test("special day under reduced motion: still lantern, no flame movement, no fireworks", async () => {
+test("special day under reduced motion: nothing moves", async () => {
   const { page, ctx } = await open({ width: 1440, height: 900 }, { home: { ...homeBody(null), occasion: "birthday" }, reducedMotion: "reduce", hash: "#noxmas" });
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".lantern")).animationName), "none");
   await page.waitForTimeout(2500);
