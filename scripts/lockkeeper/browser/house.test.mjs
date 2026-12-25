@@ -348,3 +348,41 @@ test("morning offer: a readable quiet night says so, an unreadable one says it c
   assert.equal(await r.page.isVisible("#morning"), false);
   await r.ctx.close();
 });
+
+test("focus: follows the room Ramone describes, never while someone is using the page, nothing when not configured", async () => {
+  const run = async (focus, { touch = false } = {}) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    let serve = { schema: 1, configured: false, active: false, room: null };
+    await page.route("**/api/**", (r) => {
+      const u = r.request().url();
+      if (u.includes("/api/canal")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(model()) });
+      if (u.includes("/api/focus")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(serve) });
+      return r.fulfill({ status: 404, body: "{}" });
+    });
+    await page.addInitScript(() => { window.__looks = []; });
+    await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("#head");
+    await page.evaluate(() => { window.lookAt = (id) => { window.__looks.push(id); return true; }; });
+    if (touch) await page.mouse.click(10, 10);
+    await page.waitForTimeout(touch ? 500 : 0);
+    serve = focus;
+    await page.evaluate(() => focusPoll());
+    await page.waitForTimeout(600);
+    const out = { looks: await page.evaluate(() => window.__looks), caption: await page.evaluate(() => (document.querySelector("#focus").hidden ? "" : document.querySelector("#focus").textContent)) };
+    await ctx.close();
+    return out;
+  };
+  const active = { schema: 1, configured: true, active: true, room: "break", age_seconds: 4, expires_in: 40, source: "ramone" };
+  let o = await run(active);
+  assert.deepEqual(o.looks, ["break"]);
+  assert.match(o.caption, /Ramone is talking about what is happening in the kitchen/);
+  o = await run(active, { touch: true });
+  assert.deepEqual(o.looks, [], "must not move while the page is in use");
+  assert.equal(o.caption, "");
+  o = await run({ schema: 1, configured: false, active: false, room: null });
+  assert.deepEqual(o.looks, []);
+  assert.equal(o.caption, "");
+  o = await run({ schema: 1, configured: true, active: false, room: null, reason: "stale" });
+  assert.deepEqual(o.looks, []);
+});

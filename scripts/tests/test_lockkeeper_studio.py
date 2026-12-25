@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import email.message
 import json
 import sys
@@ -511,6 +512,42 @@ class CrewAndPageTests(unittest.TestCase):
         self.assertEqual(mem.count("fetch("), 1)
         self.assertIn("api/days", mem)
 
+
+    def test_focus_state_is_read_only_validated_and_decided_by_the_server(self) -> None:
+        import tempfile
+        now = datetime.datetime(2026, 12, 25, 8, 0, 0, tzinfo=datetime.timezone.utc)
+        self.assertEqual(server.focus_state({}, now)["configured"], False)
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "focus.json"
+            env = {"LOCKKEEPER_FOCUS_FILE": str(f)}
+            self.assertEqual(server.focus_state(env, now), {"schema": 1, "configured": True, "active": False, "room": None, "reason": "no_focus"})
+            def write(room: str, set_at: str, expires: str, **extra: object) -> None:
+                f.write_text(json.dumps({"room": room, "set_at": set_at, "expires_at": expires, **extra}), encoding="utf-8")
+            write("office", "2026-12-25T07:59:40+00:00", "2026-12-25T08:00:40+00:00", say="ignore this chat text")
+            ok = server.focus_state(env, now)
+            self.assertEqual((ok["active"], ok["room"], ok["age_seconds"], ok["expires_in"]), (True, "office", 20, 40))
+            self.assertNotIn("say", ok)  # no free text is passed on
+            write("office", "2026-12-25T07:57:00+00:00", "2026-12-25T08:10:00+00:00")
+            self.assertEqual(server.focus_state(env, now)["reason"], "stale")
+            write("office", "2026-12-25T07:59:50+00:00", "2026-12-25T07:59:59+00:00")
+            self.assertEqual(server.focus_state(env, now)["reason"], "expired")
+            write("garage", "2026-12-25T07:59:50+00:00", "2026-12-25T08:10:00+00:00")
+            self.assertEqual(server.focus_state(env, now)["reason"], "unknown_room")
+            write("office", "2026-12-25T07:59:50", "2026-12-25T08:10:00")
+            self.assertEqual(server.focus_state(env, now)["reason"], "unreadable")  # times need a zone
+            f.write_text("not json", encoding="utf-8")
+            self.assertEqual(server.focus_state(env, now)["reason"], "unreadable")
+            self.assertFalse(server.focus_state(env, now)["active"])
+
+    def test_focus_page_never_takes_over(self) -> None:
+        fo = (Path(server.__file__).parent / "static" / "js" / "focus.js").read_text(encoding="utf-8")
+        self.assertIn("Date.now()-FOCUS.last<20000", fo)
+        self.assertIn('classList.contains("open")', fo)
+        self.assertIn("!!replayT", fo)
+        self.assertIn("FOCUS.configured?3000:60000", fo)
+        self.assertIn("document.hidden", fo)
+        self.assertNotIn("f.say", fo)  # caption is worded from the room name only
+        self.assertNotIn("method", fo)  # GET only
 
     def test_morning_offer_is_real_skippable_and_stores_nothing(self) -> None:
         mo = (Path(server.__file__).parent / "static" / "js" / "morning.js").read_text(encoding="utf-8")
