@@ -98,7 +98,7 @@ def precheck(repo: Path, commit: str, python: str = sys.executable, probe: Probe
         except subprocess.TimeoutExpired:
             return False, "the new version's tests did not finish in time"
         if tests.returncode != 0:
-            names = [f"{m.group(2).rsplit('.', 1)[-1]}.{m.group(1)}" for m in FAILED_TEST.finditer(tests.stderr.decode("utf-8", "replace"))][:3]
+            names = [".".join(m.group(2).split(".")[-2:]) for m in FAILED_TEST.finditer(tests.stderr.decode("utf-8", "replace"))][:3]
             return False, "the new version fails its own tests" + (f" ({', '.join(names)})" if names else "")
         port = free_port()
         env = clean_env({"LOCKKEEPER_STATE_DIR": str(work / "state"), "LOCKKEEPER_CREW_FILE": "", "LOCKKEEPER_CREW_URL": "", "LOCKKEEPER_PEER_URL": ""})
