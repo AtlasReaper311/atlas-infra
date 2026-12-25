@@ -336,7 +336,7 @@
     return `<g class="sign" transform="translate(${cx} ${y}) scale(${k.toFixed(3)})">${R(x, 0, w, 21, '#2b1b13', 5, 1.8) + R(x + 2, 2, w - 4, 17, 'none', 3.5, 0, { style: 'stroke:#c98d50;stroke-width:1' }) + C(x + 12, 10.5, 4.5, dot, 1.2, o.pulse ? { class: 'pulse' } : 0)}<text x="${x + 21}" y="15.2" font-size="13.5" fill="#ffd894" font-weight="600">${name}${text ? `<tspan dx="7" fill="#fff6e3" font-weight="500">${text}</tspan>` : ''}</text></g>`; }
 
   /* ---------- the parts, each a complete picture with its own gradients ---------- */
-  function part(env, f) { EV = env; GK = pal().glow; defs = ''; glowOf = {}; seed = 11; WOOD = lin('#b67a45', '#87532c'); WOODD = lin('#7d4d2c', '#54321d'); const s = f(); return `<defs>${defs}</defs>${s}`; }
+  function part(env, f) { EV = env; GK = Math.min(1.15, pal().glow * (EV.xmas ? 1.12 : 1)); defs = ''; glowOf = {}; seed = 11; WOOD = lin('#b67a45', '#87532c'); WOODD = lin('#7d4d2c', '#54321d'); const s = f(); return `<defs>${defs}</defs>${s}`; }
   const back = (env, d) => part(env, () => {
     let s = bank() + water() + shellBack();
     s += R(216, 552, 1000, 200, '#241812', 0, 0) + R(216, 740, 984, 160, '#241812', 0, 0) + R(284, 384, 700, 170, '#241812', 0, 0);
@@ -351,7 +351,7 @@
     s += room('clock', 990, 550, 210, 166, { a: '#7a4f28', b: '#986433', panel: '#6a4122', rail: '#c98d50' }, clock());
     s += frame() + flight(720) + flight(550) + towerClock(d.health) + quay() + jetty() + path() + hut(d) + outside() + board() + LL('M1424,890 V788', '#6d4326', 5);
     if (EV.xmas) s += lights(); else BULBS.length = 0;
-    return s + rail(720) + rail(550) + (EV.wx === 'snow' ? settled() : ''); });
+    return s + rail(720) + rail(550) + (EV.wx === 'snow' || EV.xcap ? settled() : ''); });
   const moonShineFor = (env) => { EV = env; return moonShine(); };
   g.House = { back, sky: (env) => part(env, sky), moon: (env, r) => part(env, () => { GK = 1; return glow(0, 0, r * 4.2, '#ffeec2', (0.62 * moonShine() * (EV.ph === 'day' ? 0.35 : 1)).toFixed(2)) + moonDisc(0, 0, r, moonSeen().toFixed(2)); }),
     boat: (env) => part(env, boat), rowboat: (env) => part(env, rowboat), sign, boardText, crate, bulbs: BULBS, shine: moonShineFor, pal: (env) => { EV = env; return { lines: { night: '#9db9f2', dawn: '#ffe3d2', day: '#eaf6ff', dusk: '#ffc9ae' }[EV.ph], glow: pal().glow }; } };

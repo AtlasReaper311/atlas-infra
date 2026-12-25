@@ -425,3 +425,7 @@ The suggestion comes only from facts the server read from GitHub, never from the
 
 With the read-only token the server makes two extra reads per waiting change (the file list and one fixed read-only GraphQL query for review threads), cached for five minutes, at most 12 changes per refresh. Without a token everything reads "not sure". The page gets only categories (`review.live` is no, page, maybe or unknown), never file names. `scripts/lockkeeper/review_hints.py` holds the rules and `scripts/tests/test_lockkeeper_waiting.py` and the browser test cover them, including a friendly title that must not change the answer.
 
+
+## Christmas snow (25 December)
+
+From 1 December to 5 January (the same window as the tree and lights): settled snow on the roofs, the quay and the jetty, and slightly warmer window light. A few slow flakes fall only when the weather reading is known, fresh and dry (clear or cloud). Real rain and storms show the rain, with no settled snow and no falling snow, and real snow keeps its own look. With reduced motion there is one still frame. Ramone's corner is left as it was. The snow ends by itself when the tree comes down.

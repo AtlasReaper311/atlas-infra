@@ -42,4 +42,4 @@ function skyWords(){const o=outside(),m="The moon is "+moonNow().name+".";
  const age=o.age===null?"":o.age<2?", read just now":", read "+Math.round(o.age)+" min ago";
  return m+" Outside: "+WX_WORD[o.kind]+(o.wind>.55?" and windy":"")+(o.temp===null?"":", "+Math.round(o.temp)+"\u00b0C")+age+".";}
 /* everything the drawing needs, in one place. There is always at least a sliver of moon, because Atlas loves it: a drawing choice only, the words still say new */
-function skyEnv(){const o=outside(),m=moonNow();return{ph:phaseNow(),wx:o.kind,heavy:o.heavy,wind:o.wind,lit:Math.max(.04,Math.round(m.lit*50)/50),waxing:m.waxing,xmas:xmasOn()};}
+function skyEnv(){const o=outside(),m=moonNow();return{ph:phaseNow(),wx:o.kind,heavy:o.heavy,wind:o.wind,lit:Math.max(.04,Math.round(m.lit*50)/50),waxing:m.waxing,xmas:xmasOn(),/* Christmas only: settled snow on the roofs unless it is really raining, and a few slow flakes only when the real weather is known and dry */xcap:xmasOn()&&o.kind!=="rain"&&o.kind!=="storm",xsnow:xmasOn()&&o.known===true&&(o.kind==="clear"||o.kind==="cloud")};}

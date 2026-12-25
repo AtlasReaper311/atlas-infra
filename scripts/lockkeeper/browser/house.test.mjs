@@ -19,7 +19,7 @@ const model = () => ({
   house: { state: "ok", label: "The house can see everything", repairs: [] },
 });
 
-async function open(viewport, { canal = "ok", extra = {}, home = null, reducedMotion = "no-preference" } = {}) {
+async function open(viewport, { canal = "ok", extra = {}, home = null, reducedMotion = "no-preference", hash = "" } = {}) {
   const ctx = await browser.newContext({ viewport, reducedMotion });
   const page = await ctx.newPage();
   const errors = [];
@@ -34,7 +34,7 @@ async function open(viewport, { canal = "ok", extra = {}, home = null, reducedMo
     if (home && url.includes("/api/home")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(home) });
     return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
   });
-  await page.goto(BASE + "/", { waitUntil: "networkidle" });
+  await page.goto(BASE + "/" + hash, { waitUntil: "networkidle" });
   await page.waitForSelector("#head");
   await page.waitForTimeout(800);
   return { page, ctx, errors, state };
@@ -541,4 +541,30 @@ test("office list: not sure when comments or files could not be read, and a kind
   assert.match(await b.page.$eval("#sb", (e) => e.textContent), /Nothing needs your yes right now\. Your office is quiet\./);
   assert.equal(await b.page.$$eval("#sb .wcard", (e) => e.length), 0);
   await b.ctx.close();
+});
+
+test("Christmas snow: settled snow and a few flakes, but never snow over real rain, and gone when the tree is down", async () => {
+  for (const [hash, cap, flakes, wet] of [
+    ["#xmas&wx-clear", true, true, false],
+    ["#xmas&wx-cloud", true, true, false],
+    ["#xmas&wx-rain", false, false, true],
+    ["#xmas&wx-storm", false, false, true],
+    ["#xmas&wx-fog", true, false, false],
+    ["#noxmas&wx-clear", false, false, false],
+  ]) {
+    const { page, ctx, errors } = await open({ width: 1440, height: 900 }, { hash });
+    const got = await page.evaluate(() => ({ cap: !!ENV.xcap, snow: !!ENV.xsnow, drops: FX.drops.length, wet: !!FX.wet }));
+    assert.equal(got.cap, cap, hash + " settled snow");
+    assert.equal(got.snow, flakes, hash + " flakes");
+    assert.equal(got.drops > 0 && !got.wet, flakes, hash + " falling flakes drawn");
+    assert.equal(got.wet, wet, hash + " rain");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
+test("Christmas flakes need a real, known, dry reading: an unknown weather shows none", async () => {
+  const { page, ctx } = await open({ width: 1440, height: 900 }, { hash: "#xmas" });
+  assert.equal(await page.evaluate(() => [ENV.xmas, ENV.xsnow, FX.drops.length]).then((a) => a.join()), "true,false,0");
+  await ctx.close();
 });

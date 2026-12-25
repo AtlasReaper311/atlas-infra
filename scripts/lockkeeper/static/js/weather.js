@@ -12,7 +12,7 @@ function fxSetup(env,view,k,w,h){FX.env=env;FX.view=view;FX.k=k;const cv=FX.cv=$
  FX.rip=Array.from({length:Math.round(W/17)},()=>({x:x0+fxr()*W,y:980+fxr()*96,w:12+fxr()*34,a:.12+fxr()*.3,p:fxr()*6.3,c:pal.lines}));
  // warm windows and the lamp in Ramone's corner, lying on the water
  [[300,"#ffb35c"],[400,"#ffc266"],[560,"#8fd0ff"],[660,"#c38bff"],[870,"#ffc266"],[1090,"#ffc266"],[1530,"#ffb35c"]].forEach(([x,c])=>{for(let i=0;i<9;i++)FX.rip.push({x:x-30+fxr()*24,y:980+i*11,w:26+fxr()*38,a:(.42-i*.04)*pal.glow,p:fxr()*6.3,c,b:3});});
- const o=env.wx,rain=o==="rain"||o==="storm",n=rain?Math.round(130+400*env.heavy):o==="snow"?Math.round(110+120*env.heavy):0;
+ const o=env.wx,rain=o==="rain"||o==="storm",n=rain?Math.round(130+400*env.heavy):o==="snow"?Math.round(110+120*env.heavy):env.xsnow?56:0;
  FX.drops=Array.from({length:Math.round(n*W/1930)},()=>({x:x0-200+fxr()*(W+400),y:view.y+fxr()*view.h,z:.5+fxr()*.5,p:fxr()*6.3}));FX.wet=rain;
  FX.leaves=env.wind>.45?Array.from({length:Math.round(env.wind*36)},(_,i)=>({x:x0+fxr()*W,y:300+fxr()*620,z:.6+fxr()*.6,p:fxr()*6.3,leaf:i%3>0})):[];
  FX.veil=o==="fog"?Array.from({length:14},(_,i)=>({x:x0+W*(i/13),y:[640,800,900,980][i%4]+fxr()*50,r:300+fxr()*160,v:4+fxr()*6})):[];
