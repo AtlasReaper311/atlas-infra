@@ -429,3 +429,7 @@ With the read-only token the server makes two extra reads per waiting change (th
 ## Christmas snow (25 December)
 
 From 1 December to 5 January (the same window as the tree and lights): settled snow on the roofs, the quay and the jetty, and slightly warmer window light. A few slow flakes fall only when the weather reading is known, fresh and dry (clear or cloud). Real rain and storms show the rain, with no settled snow and no falling snow, and real snow keeps its own look. With reduced motion there is one still frame. Ramone's corner is left as it was. The snow ends by itself when the tree comes down.
+
+## Special day (25 December)
+
+When `/api/home` reports an occasion, the house adds a few small extras. The date lives only in the server's private config and is not in this repository. The extras are not described here. They are slow, silent unless sound is on, and stand still with reduced motion.

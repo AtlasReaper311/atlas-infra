@@ -568,3 +568,30 @@ test("Christmas flakes need a real, known, dry reading: an unknown weather shows
   assert.equal(await page.evaluate(() => [ENV.xmas, ENV.xsnow, FX.drops.length]).then((a) => a.join()), "true,false,0");
   await ctx.close();
 });
+
+test("special day: the extras appear, once, only when the server reports an occasion", async () => {
+  const day = { ...homeBody(null), occasion: "birthday" };
+  const { page, ctx, errors } = await open({ width: 1440, height: 900 }, { home: day, hash: "#noxmas" });
+  assert.equal(await page.locator("#secrets .lantern").count(), 1);
+  assert.equal(await page.locator("#secrets .flame").count(), 1);
+  assert.equal(await page.locator("[data-secret=cake]").count(), 1);
+  await page.waitForSelector("#fw", { timeout: 5000 });
+  await page.waitForTimeout(3000);
+  assert.equal(await page.locator("#fw").count(), 0, "the volley ends by itself");
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator("#fw").count(), 0, "and does not repeat");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+  const plain = await open({ width: 1440, height: 900 }, { home: homeBody(null), hash: "#noxmas" });
+  assert.equal(await plain.page.locator("#secrets .lantern").count(), 0);
+  assert.equal(await plain.page.locator("[data-secret=cake]").count(), 0);
+  await plain.ctx.close();
+});
+
+test("special day under reduced motion: nothing moves", async () => {
+  const { page, ctx } = await open({ width: 1440, height: 900 }, { home: { ...homeBody(null), occasion: "birthday" }, reducedMotion: "reduce", hash: "#noxmas" });
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".lantern")).animationName), "none");
+  await page.waitForTimeout(2500);
+  assert.equal(await page.locator("#fw").count(), 0);
+  await ctx.close();
+});
