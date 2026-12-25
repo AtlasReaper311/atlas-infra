@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime
 import time
+import zoneinfo
 import urllib.error
 import urllib.parse
 from typing import Any, Callable
@@ -99,6 +100,17 @@ def stage_for(draft: bool, merged: bool, checks: str) -> str:
     return "ready" if checks in ("green", "approval") else "checking"
 
 
+LONDON = zoneinfo.ZoneInfo("Europe/London")
+MERGED_PAGES = 3
+
+
+def london_midnight(now: datetime.datetime) -> datetime.datetime:
+    """The most recent midnight in London, as an aware UTC time. This is what "today" means on the page."""
+    local = now.astimezone(LONDON)
+    start = datetime.datetime.combine(local.date(), datetime.time(0, 0), tzinfo=LONDON)
+    return start.astimezone(datetime.timezone.utc)
+
+
 class GitHubReader:
     """Holds the call budget and per-pull-request cache between page refreshes."""
 
@@ -148,6 +160,23 @@ class GitHubReader:
         qs = urllib.parse.urlencode({"q": query, "sort": "updated", "per_page": str(PAGE)})
         data = self._get(fetch, f"https://api.github.com/search/issues?{qs}")
         return data.get("items") or [] if isinstance(data, dict) else None
+
+    def _search_all(self, fetch: Fetcher, query: str) -> tuple[list[dict[str, Any]], int | None]:
+        """Up to MERGED_PAGES pages of results plus GitHub's own total, so a count above 100 stays true."""
+        items: list[dict[str, Any]] = []
+        total: int | None = None
+        for page in range(1, MERGED_PAGES + 1):
+            qs = urllib.parse.urlencode({"q": query, "sort": "updated", "per_page": str(PAGE), "page": str(page)})
+            data = self._get(fetch, f"https://api.github.com/search/issues?{qs}")
+            if not isinstance(data, dict):
+                break
+            got = data.get("items") or []
+            items.extend(got)
+            if isinstance(data.get("total_count"), int):
+                total = data["total_count"]
+            if len(got) < PAGE or (total is not None and len(items) >= total):
+                break
+        return items, total
 
     def _checks(self, fetch: Fetcher, item: dict[str, Any]) -> tuple[str, bool, str]:
         """Return (checks, partial, looked).
@@ -208,8 +237,8 @@ class GitHubReader:
             self.problem = "GitHub returned no open changes, which looks wrong, so I am treating it as unreadable."
             return {"boats": [], "ok": False, "looked_at": 0, "total_open": 0, "problem": self.problem}
         self.last_open = len(open_items)
-        since = (now - datetime.timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        merged_items = self._search(fetch, f"user:{owner} is:pr is:merged merged:>={since}") or []
+        since = london_midnight(now).strftime("%Y-%m-%dT%H:%M:%SZ")
+        merged_items, merged_total = self._search_all(fetch, f"user:{owner} is:pr is:merged merged:>={since}")
 
         def routine(i: dict[str, Any]) -> bool:
             return is_routine(str((i.get("user") or {}).get("login", "")), str(i.get("title", "")))
@@ -230,7 +259,7 @@ class GitHubReader:
         for i in merged_items:
             boats.append(self._boat(i, "green", merged=True))
         looked = sum(1 for i in order if looked_up[id(i)][2] == "looked")
-        return {"boats": boats, "ok": True, "looked_at": looked, "total_open": len(order), "drafts": len(open_items) - len(order), "problem": self.problem}
+        return {"boats": boats, "ok": True, "looked_at": looked, "total_open": len(order), "drafts": len(open_items) - len(order), "merged_total": merged_total if merged_total is not None else len(merged_items), "merged_since": since, "problem": self.problem}
 
     @staticmethod
     def _boat(i: dict[str, Any], checks: str, merged: bool) -> dict[str, Any]:

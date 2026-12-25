@@ -19,20 +19,24 @@ const CREW=[
  {id:"clock",name:"Tick",job:"Runs the scheduled jobs on your PC",kind:"tick",home:"night",hx:1086,hy:549,src:"reader",why:"The reader on the PC lists which scheduled jobs are running or failed. Job names come from a short friendly list. Any other job shows as \"a private job\"."},
  {id:"quill",name:"Quill",job:"Writes the canal report",kind:"quill",home:"report",hx:1086,hy:719,src:"reader",why:"The Reporter. It is not scheduled yet, so Quill rests until it is switched on."}];
 const CID=Object.fromEntries(CREW.map(c=>[c.id,c]));
-const STAGE_ROOM={open:"workshop",failed:"workshop",checking:"testing",yours:"office",shipped:"dock"};
-/* a routine update that is not being tested right now waits in the parcel room, where Bumper brings them in */
-const crateRoom=c=>c.routine&&c.stage==="checking"&&c.checks!=="pending"?"parcels":STAGE_ROOM[c.stage];
-const STAGE_WORDS={open:"A draft, being worked on in the workshop",failed:"A check failed, so it is back in the workshop",checking:"Open, with its checks running or not all seen yet",yours:"Waiting for your yes in your office",shipped:"Merged in the last day (merged, not necessarily live yet)"};
+const STAGE_ROOM={open:"workshop",failed:"workshop",checking:"testing",queued:"parcels",yours:"office",shipped:"dock"};
+/* The test bench holds only changes whose checks are really running (checks "pending"), so Sparks and the number always agree.
+   A routine update that is not being tested waits in the parcel room ("queued"). Any other finished change waits for Atlas. */
+const crateRoom=c=>STAGE_ROOM[c.stage];
+const STAGE_WORDS={open:"A draft, being worked on in the workshop",failed:"A check failed, so it is back in the workshop",checking:"Its automatic checks are running right now",queued:"A routine update waiting in the parcel room",yours:"Waiting for your yes in your office",shipped:"Merged today (merged, not necessarily live yet)"};
 let NOTES=null,MD=null,crates=[],duty={},fogIds=[],meeting=false,allFog=false,ghFog=false,crewOn=false,crewReason="not_configured",demoMode=false;
 const safeUrl=u=>/^https:\/\/github\.com\//.test(u||"")?u:null;
-const isNeed=b=>b.checks==="approval"||(b.stage==="ready"&&!b.routine);
+/* Atlas decides on any finished change of a person that is not failing and not still being checked. That includes ones with no checks at all. */
+const isNeed=b=>b.stage!=="shipped"&&b.stage!=="waiting"&&!b.routine&&b.checks!=="red"&&b.checks!=="pending";
+const noChecks=b=>b.checks==="unknown"&&b.checks_seen===true;
 function plainTitle(b){const t=String(b.title||"");let m=/^(?:chore|build)\(deps[^)]*\):\s*bump\s+(.+?)\s+from\b/i.exec(t)||/^bump\s+(.+?)\s+from\b/i.exec(t);if(m)return "Update "+m[1];return t.replace(/^(feat|fix|docs|chore|ci|test|refactor)(\([^)]*\))?:\s*/i,"");}
 function whyText(b,stage){
- if(stage==="yours")return b.checks==="approval"?"GitHub is holding its automatic checks until you press Approve and run workflows on GitHub.":"All checks passed. It needs your yes to merge.";
+ if(stage==="yours")return b.checks==="approval"?"GitHub is holding its automatic checks until you press Approve and run workflows on GitHub.":b.checks==="green"?"All checks passed. It needs your yes to merge.":noChecks(b)?"It is finished but has no automatic checks, so nothing was tested. It needs your decision.":"It is finished, but I could not read its checks. Open it to see. It needs your decision.";
+ if(stage==="queued")return b.checks==="red"?"A check failed on this routine update.":b.checks==="green"?"Passed its checks. A routine update waiting to merge.":"A routine update. Nothing is testing it right now.";
  if(stage==="failed")return "A check failed on this change. Open it and look at the failed job.";
  if(stage==="open")return "A draft. Its author has not marked it ready yet, so checks are not looked at.";
- if(stage==="shipped")return "Merged in the last day. Merged means the code is in main, which is not always the same as live.";
- if(b.checks==="pending")return "Its automatic checks are still running.";
+ if(stage==="shipped")return "Merged today. Merged means the code is in main, which is not always the same as live.";
+ if(b.checks==="pending")return "Its automatic checks are running right now.";
  if(b.checks==="red")return "A check failed on this routine update.";
  if(b.checks==="green")return b.routine?"Passed its checks. A routine update waiting to merge.":"Passed its checks.";
  if(b.checks_failed)return "I could not look up its checks just now. That does not mean they failed.";
@@ -48,9 +52,11 @@ function noteFor(b,stage){
  L.push(b.checks==="green"?"Its automatic checks passed.":b.checks==="red"?"A check failed.":b.checks==="approval"?"Its checks have not run: GitHub is waiting for your approval.":b.checks==="pending"?"Its checks are still running.":"I have not seen its checks.");
  L.push("This does not show that the code is correct or safe to run. Passing checks only means the tests that exist did not object."+(sw==="large"?" It is large, so read it before saying yes.":""));
  return L.join(" ");}
+/* "Today" means since midnight in London. The server counts it (so it stays true above 100); the page falls back to what it can see. */
+function mergedCount(){const t=MD&&MD.merged_today;return t&&typeof t.count==="number"?t.count:crates.filter(c=>c.stage==="shipped").length;}
 function cratesFrom(m){const out=[];
  for(const b of (m.boats||[])){let stage;
-  if(b.stage==="shipped")stage="shipped";else if(b.stage==="waiting")stage="open";else if(isNeed(b))stage="yours";else if(b.checks==="red"&&!b.routine)stage="failed";else stage="checking";
+  if(b.stage==="shipped")stage="shipped";else if(b.stage==="waiting")stage="open";else if(isNeed(b))stage="yours";else if(b.checks==="red"&&!b.routine)stage="failed";else if(b.checks==="pending")stage="checking";else stage="queued";
   out.push({id:b.repo+"#"+b.number,repo:b.repo,n:b.number,t:plainTitle(b),title:b.title,area:areaOf(b.repo),stage,routine:!!b.routine,checks:b.checks,url:safeUrl(b.url),why:whyText(b,stage),created:b.created_at||"",note:noteFor(b,stage),at:b.merged_at||b.updated_at||""});}
  out.sort((a,b)=>(a.routine-b.routine)||String(b.at).localeCompare(String(a.at)));return out;}
 function crewFrom(m){const d={},fog=[],src=m.sources||{},pl=n=>n+" "+(n===1?"change":"changes");
@@ -59,7 +65,7 @@ function crewFrom(m){const d={},fog=[],src=m.sources||{},pl=n=>n+" "+(n===1?"cha
  if(ghFog)fog.push("sparks","bumper");
  else{const pend=open.filter(b=>b.checks==="pending").length,ap=open.filter(b=>b.checks==="approval").length,rt=open.filter(b=>b.routine).length;
   if(ap)d.sparks=["is waiting for you to approve checks on "+pl(ap),"ask"];else if(pend)d.sparks=["is testing "+pl(pend),"work"];
-  if(rt)d.bumper=["is carrying "+rt+" routine "+(rt===1?"update":"updates"),"work"];}
+  const rp=open.filter(b=>b.routine&&b.checks==="pending").length;if(rt)d.bumper=rp?["is bringing in "+rp+" routine "+(rp===1?"update":"updates")+" that "+(rp===1?"is":"are")+" being tested","work"]:["has "+rt+" routine "+(rt===1?"update":"updates")+" waiting, nothing is moving","idle"];}
  const wk=(m.weather||{}).kind,dr=m.drawer||{},ents=dr.entries||[];
  alarm=wk==="fog"&&dr.state==="fog"?"fog":wk==="storm"?"an alert is active":ents.length?ents.length+" failed "+(ents.length===1?"job is":"jobs are")+" in the drawer":"all quiet";
  const cw=m.crew||{};crewOn=!!cw.available;crewReason=cw.reason||"not_configured";

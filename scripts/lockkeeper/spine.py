@@ -254,6 +254,7 @@ def build_canal(fetch: Fetcher = http_json, env: dict[str, str] | None = None, n
         "read_only": True,
         "weather": weather(status),
         "boats": pulls["boats"],
+        "merged_today": {"count": pulls.get("merged_total"), "since": pulls.get("merged_since"), "zone": "Europe/London"} if pulls["ok"] else None,
         "drawer": drawer_state(drawer, clock) if drawer is not None else {"state": "fog", "read_at": clock, "entries": []},
         "events": humanise_events(recent),
         "deploys": deploy_events(recent),

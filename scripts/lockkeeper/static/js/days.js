@@ -9,18 +9,18 @@ function todayFacts(){
  const blind=allFog||ghFog;if(blind)return null;
  const sh=crates.filter(c=>c.stage==="shipped"),rt=sh.filter(c=>c.routine),own=sh.filter(c=>!c.routine);
  const ats=sh.map(c=>c.at).filter(Boolean).sort();
- return{sh,rt,own,first:ats[0]||"",last:ats[ats.length-1]||"",failed:crates.filter(c=>c.stage==="failed"),yours:crates.filter(c=>c.stage==="yours"),drawerBlind:((MD||{}).drawer||{}).state==="fog",drawer:(((MD||{}).drawer||{}).entries||[])};}
+ return{total:mergedCount(),sh,rt,own,first:ats[0]||"",last:ats[ats.length-1]||"",failed:crates.filter(c=>c.stage==="failed"),yours:crates.filter(c=>c.stage==="yours"),drawerBlind:((MD||{}).drawer||{}).state==="fog",drawer:(((MD||{}).drawer||{}).entries||[])};}
 function trophies(f){
  if(!f)return[];const t=[];
- if(f.sh.length>=10)t.push(["Busy boat","10 or more changes merged in the last day: "+f.sh.length+"."]);
- if(f.rt.length>=5)t.push(["Update day","5 or more routine updates merged in the last day: "+f.rt.length+"."]);
+ if(f.total>=10)t.push(["Busy boat","10 or more changes merged today: "+f.total+"."]);
+ if(f.rt.length>=5)t.push(["Update day","5 or more routine updates merged today: "+f.rt.length+"."]);
  if(!f.failed.length&&!f.drawerBlind&&!f.drawer.length)t.push(["Clean sheet","No failed checks and nothing in the failed-jobs drawer right now."]);
  if(!f.yours.length)t.push(["Tidy desk","Nothing is waiting for Atlas right now."]);
  return t;}
 async function sheetToday(){
  const f=todayFacts(),rows=[];
  if(!f){openSheet("Today in the house","I cannot see GitHub right now, so I cannot count today. That is not the same as a quiet day.",[rowEl("I cannot see this","The changes are hidden, not gone.",["can't see","b-guess"])]);return;}
- rows.push(rowEl("Merged in the last day",f.sh.length+" ("+f.own.length+" yours, "+f.rt.length+" routine updates)"+(f.last?". The latest was at "+londonHM(f.last)+" London time.":"."),["real","b-real"]));
+ rows.push(rowEl("Merged today (since midnight, London)",f.total+(f.total>f.sh.length?" ("+f.sh.length+" listed: ":" (")+f.own.length+" yours, "+f.rt.length+" routine updates)"+(f.last?". The latest was at "+londonHM(f.last)+" London time.":"."),["real","b-real"]));
  rows.push(rowEl("Stuck right now",f.failed.length?f.failed.map(c=>c.t).join("; "):"Nothing that I can see."));
  rows.push(rowEl("Waiting for Atlas",f.yours.length?f.yours.map(c=>c.t).join("; "):"Nothing."));
  const tr=trophies(f);

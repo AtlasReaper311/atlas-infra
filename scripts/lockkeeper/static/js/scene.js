@@ -79,12 +79,12 @@ function apply(snap){if(!dynG)return;paintSky();paintBack();paintHands();const p
 function signFor(id,plan,counts,lost){const n=counts[id]||0,grey="#8f98ab",amber="#ffb43a",green="#48d183",red="#ff5f4f",here=CREW.filter(c=>plan[c.id].room===id),busy=here.filter(c=>plan[c.id].st==="work").length,cant=[grey,"can\u2019t see"];
  if(lost&&["workshop","testing","parcels","office","dock"].includes(id))return cant;
  if(id==="workshop"){const f=crates.filter(c=>c.stage==="failed").length,d=n-f,t=[f?f+" stuck":"",d?d+(d===1?" draft":" drafts"):"",busy?busy+" at work":""].filter(Boolean);return[f?red:t.length?amber:grey,t.join(", ")||"quiet",!!f];}
- if(id==="testing")return[n?amber:grey,n?n+" being checked":"quiet"];
- if(id==="parcels")return[n?amber:grey,n?n+(n===1?" update":" updates"):"quiet"];
- if(id==="office")return[n?green:grey,n?n+" for your yes":"nothing waiting",!!n];
- if(id==="dock")return[n?"#4ad8c0":grey,n?n+" merged":"quiet"];
+ if(id==="testing")return[n?amber:grey,n?n+" being checked":"nothing testing"];
+ if(id==="parcels")return[n?amber:grey,n?n+(n===1?" update":" updates")+(busy?"":" waiting"):"quiet"];
+ if(id==="office")return[n?green:grey,n?n+" for you":"nothing waiting",!!n];
+ if(id==="dock"){const t=mergedCount();return[t?"#4ad8c0":grey,t?t+" merged today":"none today"];}
  if(id==="break"){const r=here.filter(c=>!plan[c.id].fog).length;return meeting?[amber,"morning meeting"]:[grey,r?r+" resting":fogIds.length||lost?"nobody I can see":"empty"];}
- if(id==="lookout"){const e=estateLamps(),seen=e.filter(x=>x!=="unknown").length;if(!seen)return[grey,"can\u2019t see the estate"];const bad=e.filter(x=>x==="bad").length,warn=e.filter(x=>x==="warn").length;return[bad?red:warn?amber:green,bad?bad+" broken":warn?warn+(warn===1?" warning":" warnings"):"estate "+e.filter(x=>x==="ok").length+" of 5 fine",!!bad];}
+ if(id==="lookout"){const e=estateLamps(),seen=e.filter(x=>x!=="unknown").length;if(!seen)return[grey,"can\u2019t see the estate"];const bad=e.filter(x=>x==="bad").length,warn=e.filter(x=>x==="warn").length;return[bad?red:warn?amber:green,bad?bad+" broken":warn?warn+(warn===1?" warning":" warnings"):(()=>{const ok=e.filter(x=>x==="ok").length,names=["sites","services","PC","Forge","backups"].filter((n,i)=>e[i]==="unknown");return ok+" fine"+(names.length?", "+(names.length===1?names[0]+" unseen":names.length+" unseen"):"");})(),!!bad];}
  const c=CREW.find(x=>x.home===id),p=plan[c.id];
  if(id==="ramone"&&alarmLamp()==="alert")return[red,"House alarm is on",true];
  if(p.fog)return cant;

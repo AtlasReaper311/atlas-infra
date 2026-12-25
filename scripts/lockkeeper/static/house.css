@@ -62,8 +62,7 @@ svg [tabindex]:focus-visible>*{filter:drop-shadow(0 0 3px #ffd37a) drop-shadow(0
 .pill.hl{display:inline-flex;gap:6px;align-items:center}.pill.hl i{width:9px;height:9px;border-radius:50%;background:#6b7487;display:inline-block}
 .pill.hl.ok i{background:var(--g)}.pill.hl.part i{background:var(--a)}.pill.hl.blind i{background:var(--r)}
 
-.pill.more{display:none}
-@media(max-width:700px){.pill.more{display:inline-block}#pills.fold .pill:nth-child(n+5):not(.more){display:none}}
+
 
 .next{display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:center;margin:6px 22px 2px;padding:8px 14px;border:1px solid #ffffff22;border-left:4px solid #6b7487;border-radius:10px;background:#0d0e15cc;position:relative;z-index:3;max-width:min(64em,calc(100% - 44px))}
 .next em{grid-row:1/4;font:italic 400 .8em/1 inherit;color:var(--td);text-transform:uppercase;letter-spacing:.08em;font-style:normal;align-self:start;padding-top:3px}
@@ -103,3 +102,27 @@ body.tv::after{content:"";position:fixed;inset:0;background:#000;opacity:.12;poi
 #rskip{float:right;margin-left:10px;padding:1px 10px;font-size:.85em}
 #morning{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:7;background:#0d0e15f2;border:1px solid #ffffff2a;border-radius:12px;padding:10px 16px;width:min(560px,92vw);font-size:13px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #morning[hidden]{display:none}#morning span{flex:1 1 220px}
+
+/* Layout pass (25 Dec): house first. Slim header, slim "Do this next", few pills and one Menu. */
+.hud{padding:8px 18px 0;gap:14px}
+.hud h1{font-size:clamp(18px,1.9vw,44px);line-height:1.1;max-width:min(60em,64vw)}
+.hud p{margin-top:1px;font-size:.84em}
+.hud #wx{display:none}
+.hud #sub{max-width:min(64em,66vw)}
+.ctl{gap:4px;position:relative}
+#menu{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;position:absolute;right:0;top:100%;z-index:20;margin-top:6px;padding:8px;width:max-content;max-width:min(30em,92vw);background:#0d0e15f2;border:1px solid #ffffff2a;border-radius:12px;box-shadow:0 8px 28px #000a}
+#menu[hidden]{display:none}
+.next{display:flex;align-items:baseline;gap:10px;margin:4px 18px 0;padding:4px 12px;border-radius:8px;white-space:nowrap;overflow:hidden}
+.next em{padding:0;font-size:.7em;flex:none}
+.next b{flex:none;max-width:42%;overflow:hidden;text-overflow:ellipsis;font-size:.92em}
+.next span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:.84em}
+.next small{display:none}
+.next button{margin-left:auto;flex:none;padding:1px 10px;font-size:.8em}
+#stage{min-height:420px}
+@media(max-width:700px){
+ .hud{padding:12px 14px 4px}.hud h1{font-size:21px}
+ .hud #wx{display:block}
+ .next{display:grid;white-space:normal;margin:6px 14px 2px;padding:8px 14px;overflow:visible}
+ .next b{max-width:none}.next span{overflow:visible}.next small{display:block}.next button{margin-left:0}
+ #menu{position:static;width:auto;max-width:100%;justify-content:flex-start;margin:6px 0 0;box-shadow:none}
+}

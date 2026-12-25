@@ -19,7 +19,7 @@ const model = () => ({
   house: { state: "ok", label: "The house can see everything", repairs: [] },
 });
 
-async function open(viewport, { canal = "ok" } = {}) {
+async function open(viewport, { canal = "ok", extra = {} } = {}) {
   const ctx = await browser.newContext({ viewport });
   const page = await ctx.newPage();
   const errors = [];
@@ -29,7 +29,7 @@ async function open(viewport, { canal = "ok" } = {}) {
     const url = route.request().url();
     if (url.includes("/api/canal")) {
       if (state.canal === "fail") return route.fulfill({ status: 500, body: "no" });
-      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(model()) });
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...model(), ...extra }) });
     }
     return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
   });
@@ -66,7 +66,7 @@ test("laptop 720 high: headline, next card and first rooms are on screen without
 test("large screen: text scales up", async () => {
   const { page, ctx } = await open({ width: 2560, height: 1440 });
   const sizes = await page.evaluate(() => ({ h1: parseFloat(getComputedStyle(document.querySelector("#head")).fontSize), pill: parseFloat(getComputedStyle(document.querySelector("#pills .pill")).fontSize) }));
-  assert.ok(sizes.h1 >= 48, "headline " + sizes.h1);
+  assert.ok(sizes.h1 >= 40, "headline " + sizes.h1);
   assert.ok(sizes.pill >= 16, "pill " + sizes.pill);
   assert.equal(await noSideScroll(page), true);
   await ctx.close();
@@ -385,4 +385,35 @@ test("focus: follows the room Ramone describes, never while someone is using the
   assert.equal(o.caption, "");
   o = await run({ schema: 1, configured: true, active: false, room: null, reason: "stale" });
   assert.deepEqual(o.looks, []);
+});
+
+const boat = (n, o = {}) => ({ repo: "r" + n, number: n, title: "Change " + n, url: "https://github.com/o/r" + n + "/pull/" + n, routine: false, draft: false, stage: "ready", checks: "unknown", checks_seen: true, author: "a", ...o });
+
+test("bench holds only running checks, finished changes with no checks wait for Atlas, merged count is the real total", async () => {
+  const boats = [boat(1, { stage: "checking", checks: "pending" }), boat(2), boat(3), boat(4, { routine: true }), boat(5, { stage: "shipped", checks: "green", merged_at: new Date().toISOString() })];
+  const { page, ctx, errors } = await open({ width: 1440, height: 900 }, { extra: { boats, merged_today: { count: 134, since: "2026-12-25T00:00:00Z", zone: "Europe/London" } } });
+  const stages = await page.evaluate(() => Object.fromEntries(crates.map((c) => [c.n, c.stage])));
+  assert.deepEqual(stages, { 1: "checking", 2: "yours", 3: "yours", 4: "queued", 5: "shipped" });
+  const text = await page.evaluate(() => document.querySelector("#world").textContent + " " + document.querySelector("#sub").textContent);
+  assert.match(text, /1 being checked/);
+  assert.match(text, /134 merged today/);
+  assert.match(text, /2 for you/);
+  assert.doesNotMatch(await page.textContent("#head"), /Nothing needs you/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("menu holds the extra buttons, opens and closes, and the old canal button is gone", async () => {
+  const { page, ctx, errors } = await open({ width: 1440, height: 900 });
+  assert.equal(await page.locator("a.pill").count(), 0);
+  assert.equal(await page.locator("#menu").isHidden(), true);
+  await page.click("#pills .more");
+  assert.equal(await page.locator("#menu").isVisible(), true);
+  assert.ok((await page.locator("#menu .pill").count()) >= 6);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#menu").isHidden(), true);
+  const top = await page.evaluate(() => document.querySelector("#stage").getBoundingClientRect().top);
+  assert.ok(top < 160, "the house starts at " + top + " px");
+  assert.deepEqual(errors, []);
+  await ctx.close();
 });

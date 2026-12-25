@@ -20,11 +20,18 @@ let SIZE="";let ESTAT=0; // when the estate map was last read
 async function live(){await readWeather();if(typeof readHome==="function")await readHome();try{const r=await fetch("api/canal");if(!r.ok)throw 0;$("#stale").textContent="";allFog=false;try{const nr=await fetch("api/notes");NOTES=nr.ok?await nr.json():null;}catch(e2){NOTES=null;}if(Date.now()-ESTAT>290000){ESTAT=Date.now();readEstate().then(()=>apply(false));}setModel(await r.json(),!MD);}catch(e){if(!MD){allFog=true;setModel(FOGMODEL(),true);}else{$("#stale").textContent="I could not refresh just now, so this may be a minute old.";}}}
 function paintHealth(){const b=$("#hl");if(!b)return;const h=healthWords();b.className="pill hl "+h.cls;b.querySelector("span").textContent=h.text;}
 function init(){const p=$("#pills");
- p.append(mkPill("Who's who",whosWho),mkPill("Morning meeting",()=>{meeting=!meeting;$(".pill.mm").classList.toggle("on",meeting);apply(false);}),mkPill("What happened",sheetEvents),mkPill("Failed jobs",sheetDrawer),mkPill("Dusty shelf",sheetDusty),mkPill("Replay last night",startReplay),mkPill("More detail",sheetMore),mkPill("Sound: off",sndToggle,"snd"));
- p.children[1].classList.add("mm");const hb=document.createElement("button");hb.id="hl";hb.className="pill hl";hb.innerHTML="<i></i><span></span>";hb.onclick=sheetSees;p.prepend(hb);const tb=document.createElement("button");tb.id="tvbtn";tb.className="pill";tb.textContent="TV mode";tb.onclick=tvToggle;p.append(tb);const eb=document.createElement("button");eb.className="pill";eb.textContent="Estate room";eb.onclick=sheetEstate;p.append(eb);const db=document.createElement("button");db.className="pill";db.textContent="Today";db.onclick=sheetToday;p.append(db);
- p.classList.add("fold");const mo=document.createElement("button");mo.className="pill more";mo.textContent="More";mo.setAttribute("aria-expanded","false");mo.onclick=()=>{const f=p.classList.toggle("fold");mo.textContent=f?"More":"Fewer";mo.setAttribute("aria-expanded",String(!f));};p.insertBefore(mo,p.children[4]);
+ /* A few pills stay in view. Everything else sits behind one Menu button, so the top of the page stays quiet. */
+ const hb=document.createElement("button");hb.id="hl";hb.className="pill hl";hb.innerHTML="<i></i><span></span>";hb.onclick=sheetSees;
+ const menu=document.createElement("div");menu.id="menu";menu.hidden=true;menu.setAttribute("role","group");menu.setAttribute("aria-label","More buttons");
+ const mm=mkPill("Morning meeting",()=>{meeting=!meeting;mm.classList.toggle("on",meeting);apply(false);});mm.classList.add("mm");
+ const extra=[mkPill("Who's who",whosWho),mm,mkPill("Dusty shelf",sheetDusty),mkPill("Replay last night",startReplay),mkPill("More detail",sheetMore),mkPill("Estate room",sheetEstate),mkPill("Sound: off",sndToggle,"snd"),mkPill("TV mode",tvToggle,"tvbtn")];
+ menu.append(...extra);
+ const mo=mkPill("Menu",()=>{menu.hidden=!menu.hidden;mo.setAttribute("aria-expanded",String(!menu.hidden));mo.classList.toggle("on",!menu.hidden);});mo.classList.add("more");mo.setAttribute("aria-expanded","false");mo.setAttribute("aria-controls","menu");
+ p.append(hb,mkPill("Today",sheetToday),mkPill("What happened",sheetEvents),mkPill("Failed jobs",sheetDrawer),mo);
+ p.parentNode.insertBefore(menu,p.nextSibling);
+ document.addEventListener("click",e=>{if(!menu.hidden&&!menu.contains(e.target)&&e.target!==mo&&!mo.contains(e.target)){menu.hidden=true;mo.setAttribute("aria-expanded","false");mo.classList.remove("on");}});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!menu.hidden){menu.hidden=true;mo.setAttribute("aria-expanded","false");mo.classList.remove("on");mo.focus();}});
  svg.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches&&e.target.matches("[data-room],.wk,.cr")){e.preventDefault();e.target.dispatchEvent(new MouseEvent("click",{bubbles:true}));}});
- const a=document.createElement("a");a.className="pill";a.href="canal";a.textContent="Old canal view";a.style.textDecoration="none";p.append(a);
  build();partsInit();tvInit();
  const h=(location.hash||"").slice(1);
  if(h.startsWith("demo")){startDemo((/^demo-?(quiet|normal|busy|empty|fog|storm)/.exec(h)||[])[1]||"normal");}
