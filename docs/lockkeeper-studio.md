@@ -389,3 +389,6 @@ When the page is opened between 05:00 and 11:59 London time, a small bar offers 
 
 `gaming` is true if either the Xbox (through Home Assistant) or the PC's Gaming Mode says so. The PC side is Sense's mode, read from a small file named by `LOCKKEEPER_SENSE_FILE` (only the mode and the time it was written; stale after five minutes). `ramone_activity` is one word (resting, listening, thinking, speaking, using_tool; anything else is null) from the presence file his app already reads (`LOCKKEEPER_PRESENCE_FILE`); the surface and any tool name in it are dropped, and an old file means unknown. `ramone_mood` is the word Ramone chose himself (calm, happy, thoughtful, tired or annoyed) from `LOCKKEEPER_FEELING_FILE`, shown for six hours and then unknown; only the word is read, never a reason.
 
+### Tour
+
+`/api/tour` (read only, GET) returns a short spoken tour of the house built only from the house's own data: the rooms with something going on, one sentence each, in the room ids the page follows, about 30 seconds in all. Outside text such as pull request titles is never used; song titles are cut to plain characters. A quiet house says so in one room. Whatever speaks it (Home Assistant's voice route) walks the page by writing the focus file; the house itself never speaks or writes.
