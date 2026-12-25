@@ -1,6 +1,6 @@
 # Atlas Systems Moonshot
 
-Last refreshed 24 December 2026. First written 14 December 2026.
+Last refreshed 25 December 2026. First written 14 December 2026.
 
 This is a programme status record. It is not a live audit and not permission to deploy. Current repository files, accepted ADRs and live evidence win over anything below. Each item carries one of these states, and they are never merged into one another:
 
@@ -32,9 +32,14 @@ A change goes through checks and only goes live if they pass. A failed deploy sa
 Deploys, the site and the auto posts keep working without a nudge. The public Ramone on the website is brought up to a standard and kept separate from the personal assistant.
 
 - Merged in this repository: the Ramone route registry and its validator (#226, `docs/ramone-route-registry.md`) and the SPECULAR-CORE live-read runbook script (#227). The registry is a source declaration. It is not a live audit.
-- Per the 22 December audit, slices A, B, C, D, F and G are merged. Slice E is partial: the promotion for the watch concierge route is not recorded and the voice proxy still advertises the alias `llama3.1:8b` in source. Slice H has no record.
-- The 22 December audit also noted that the 16 December Arc II specification is not stored in any repository.
-- A separate piece of work is finishing the Arc II leftovers. This section describes Arc II as it stood at refresh and does not change it.
+- Per the 22 December audit, slices A, B, C, D, F and G were merged, slice E was partial and slice H had no record. The leftovers were recorded on 24 December:
+  - The watch-concierge route has a coverage row and the digest row is corrected (#233). Merged.
+  - The live voice proxy advertises `qwen3.5-mtp`, and the registry records that (#235). A planned rename to `ramone-voice` was cancelled. Merged.
+  - Slice H has a microphone proof protocol and log collector (#234, merged). The test itself was run and passed, on Atlas's report. The collector output is not stored as evidence.
+  - Watch concierge model evaluation: 14 of 14 in GitHub Actions run 51596730137 (`atlas-eval-harness` #65 and #66). That repository is private.
+- The registry is a declaration. Nothing compares it to the live proxy on a schedule yet.
+- The 22 December audit also noted that the 16 December Arc II specification is not stored in any repository. That is still true.
+- Long local chats (25 December, personal assistant, private repository): the model server gives each request 32,768 tokens while the agent framework was told 65,536. Setting the framework to 32,768 broke every reply, because the framework refuses a window under 64,000, and was reverted. The change that stayed lets short chats shrink. A second failure was a summary longer than the text it replaced; a length cap fixed it and a 45 message chat shrank five times without failing. The patch lives outside the framework and a framework update will remove it, so a nightly check reports it. Deployed and proven on that chat only.
 
 ## Arc III, the book
 
@@ -62,6 +67,9 @@ Merged and deployed, with named evidence:
 - Auto-deploy trial: `github-pulse` and `site-pulse` carry a workflow that dispatches Deploy after a Dependabot merge when `DEPENDABOT_AUTODEPLOY_ENABLED` is `true`. Proven: it fired on 21 December on both repositories with successful Deploys. The four week trial window under ADR-0020 is still running, and two repositories prove the loop, not the estate.
 - Fault drill: `specular-route-503-v1` ran live under `production-chaos` (run 50164294755). Discord showed inject and recover and no text was sent, which is correct. One extra inject and recover pair at 21:42 UTC was not explained.
 - Self-repairing posts: the drawer retry for failed scheduled posts is merged in `atlas-scheduler` (#67) and its dry run passed. Not proven: no real retry has run, because nothing is queued before 27 January 2027.
+- Outside witness: the scheduled GitHub workflow started 4 of about 260 due runs in 22 hours on 25 December (all passed), so it cannot replace the AWS witness on its own schedule. An outside timer service now starts the workflow every five minutes, and one test run passed. Not proven: no full day has been counted. The AWS witness stays on until a clean day is counted.
+- Backups: an audit on 25 December found the weekly backup broken by a folder move and the media server backup failing since 27 November. Both are fixed. One daily backup of nine pieces now goes to two machines, keeps 14 days, reports failures to Discord and has been restore-tested once. The lock house backups light reads the copies themselves (#300). There is no off-site copy.
+- Arrive and leave routine: a dry run. On 25 December it noticed a leave and an arrival within about three minutes, had no false starts and switched nothing. It is not live.
 
 Open or unproven:
 
@@ -75,10 +83,11 @@ The 14 December text put the personal chatbot, Watch and the village out of scop
 
 | Item | State | Note |
 |---|---|---|
-| Always-on secondary host (Specular Forge) | Deployed as a standby, not live | A separate machine runs a passive copy of the house automation stack with its own voice stack and a small local model. Failover from Gaming Mode passed a test. The live house still points at SPECULAR-CORE. Cutover, a trial with Core fully off and an outside liveness check remain. |
-| Personal assistant memory ("second brain") | Proposed, off | Pull requests exist in a private repository and are unmerged. Pilots ran on fabricated data only. Nothing is switched on. |
+| Always-on secondary host (Specular Forge) | Deployed as a standby, not live | A separate machine runs a passive copy of the house automation stack with its own voice stack and a small local model. Failover from Gaming Mode passed a test. The live house still points at SPECULAR-CORE. A test with the main PC switched off is planned for 27 December and has not run. Cutover and an outside liveness check remain. |
+| Personal assistant memory ("second brain") | Proposed, off | Pull requests exist in a private repository. Pilots ran on fabricated data only. Nothing is switched on. |
+| Notes from the personal assistant to Claude sessions | Deployed, proven 24 December | The assistant can pass a note to the project's Claude sessions. Each note needs approval in Discord, with a limit of six an hour and 20 a day. |
 | Personal assistant desktop app | Proposed | A draft rebuild with a preview. The installed app is not replaced. |
-| Lockkeeper, a visual canal interface over the autonomous crew | Proposed, mock only | There is a dashboard mock. No interface or engine code exists. |
+| Lockkeeper, the lock house (`scripts/lockkeeper/`) | Deployed on two machines, view only | A page that shows the estate as a house by the water from real sources: pull request checks, the notification drawer, recent events, Blackbox incidents, `/api/estate`, `/api/health`, weather and a read-only waiting list (#304). A watchdog and updater with rollback keep it running (#268). It has no write route. An approvals desk with a button was built and closed (#303) because GitHub has no merge-only token. A public demo is a draft (#307). The "crew" are drawn from real activity signals. There is no engine that does work on its own. |
 | Watch | Out of this programme | Personal project, partly started. |
 
 A "Night Shift" engine behind Lockkeeper is a name for the idea. It is not built.
