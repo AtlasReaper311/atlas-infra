@@ -11,7 +11,7 @@ function sndSoft(){sndTone([294],.07,0,1.4);}   /* a check newly failed: one low
 function sndToggle(){const b=$("#snd");if(!SND.on){if(!sndStart())return;SND.on=true;}else{SND.on=false;if(SND.gain)SND.gain.gain.setTargetAtTime(0,SND.ctx.currentTime,.2);}b.classList.toggle("on",SND.on);b.setAttribute("aria-pressed",String(SND.on));b.textContent="Sound: "+(SND.on?"on":"off");}
 
 function sndWatch(m){const f=(m.boats||[]).filter(b=>b.stage!=="shipped"&&b.checks==="red"&&!b.routine).length;if(SND.fail!==undefined&&SND.fail!==null&&f>SND.fail&&!(location.hash||"").startsWith("#demo"))sndSoft();SND.fail=f;const n=(m.boats||[]).filter(b=>b.stage!=="shipped"&&isNeed(b)).length;if(SND.need!==null&&n>SND.need)sndChime();SND.need=n;}
-function setModel(m,snap){setFrom(m);apply(!!snap);sndWatch(m);daysWatch(m);}
+function setModel(m,snap){setFrom(m);apply(!!snap);sndWatch(m);daysWatch(m);morningWatch(m);}
 function mkPill(t,fn,id){const b=document.createElement("button");b.className="pill";b.textContent=t;if(id)b.id=id;b.onclick=fn;return b;}
 const CREWDEMO={available:true,written_at:new Date().toISOString(),sessions:[{state:"busy",repo:"atlas-infra"},{state:"idle",repo:"ramone-voice"}],jobs:{known:true,total:28,running:["the 12:00 digest"],failed:["a private job"]},reporter:{state:"not_scheduled"},ramone:{running:true,state:"idle",gaming:false}};
 function demoWith(k){const m=demoModel(k);if((location.hash||"").includes("crew"))m.crew=CREWDEMO;return m;}

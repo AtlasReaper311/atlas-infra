@@ -98,3 +98,8 @@ body.tv::after{content:"";position:fixed;inset:0;background:#000;opacity:.12;poi
 .askout:empty{display:none}
 #fw{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:8;image-rendering:pixelated}
 #focus{position:fixed;left:50%;bottom:44px;transform:translateX(-50%);z-index:6;background:#0d0e15ee;border:1px solid #ffffff2a;border-radius:16px;padding:5px 14px;font-size:.9em;max-width:90vw}#focus[hidden]{display:none}
+
+
+#rskip{float:right;margin-left:10px;padding:1px 10px;font-size:.85em}
+#morning{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:7;background:#0d0e15f2;border:1px solid #ffffff2a;border-radius:12px;padding:10px 16px;width:min(560px,92vw);font-size:13px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#morning[hidden]{display:none}#morning span{flex:1 1 220px}

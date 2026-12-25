@@ -11,16 +11,18 @@ let lastPhase=null;function setPhase(){const p=phaseNow();if(lastPhase&&lastPhas
 function xmasOn(){if(/noxmas/.test(location.hash))return false;if(/xmas/.test(location.hash))return true;try{const d=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",month:"numeric",day:"numeric"}).formatToParts(new Date()),mo=+d.find(x=>x.type==="month").value,dy=+d.find(x=>x.type==="day").value;return mo===12||(mo===1&&dy<=5);}catch(e){return false;}}
 /* replay of the last night: real events only, about 30 seconds */
 let replayT=null;
-function replayItems(){const m=MD||FOGMODEL(),now=Date.now(),from=now-14*36e5,out=[];
- (m.events||[]).forEach(e=>{const t=Date.parse(e.ts||"");if(t>=from&&t<=now&&e.tone!=="expected")out.push({t,text:e.text});});
- crates.filter(c=>c.stage==="shipped"&&Date.parse(c.at)>=from).forEach(c=>out.push({t:Date.parse(c.at),text:"Merged: "+c.t+" ("+c.repo+")"}));
- out.sort((a,b)=>a.t-b.t);if(out.length>12){const step=out.length/12;return Array.from({length:12},(_,i)=>out[Math.floor(i*step)]);}return out;}
+function replayItems(fromMs){const m=MD||FOGMODEL(),now=Date.now(),from=fromMs||now-14*36e5,out=[];
+ (m.events||[]).forEach(e=>{const t=Date.parse(e.ts||"");if(t>=from&&t<=now&&e.tone!=="expected")out.push({t,text:e.text,kind:"event"});});
+ crates.filter(c=>c.stage==="shipped"&&Date.parse(c.at)>=from).forEach(c=>out.push({t:Date.parse(c.at),text:"Merged: "+c.t+" ("+c.repo+")",kind:"merge"}));
+ out.sort((a,b)=>a.t-b.t);return out;}
+function sampleItems(out){if(out.length>12){const step=out.length/12;return Array.from({length:12},(_,i)=>out[Math.floor(i*step)]);}return out;}
 function stopReplay(){clearTimeout(replayT);replayT=null;$("#replay").classList.remove("on");}
-function startReplay(){if(replayT){stopReplay();return;}const blind=allFog||ghFog,items=replayItems(),R=$("#replay");R.classList.add("on");
+/* startReplay(): the pill, the last 14 hours. startReplay({items,intro,quiet,blind}): used by the morning offer. */
+function startReplay(opts){if(replayT){stopReplay();return;}const o=opts&&Array.isArray(opts.items)?opts:null,blind=o?!!o.blind:(allFog||ghFog),items=sampleItems(o?o.items:replayItems()),R=$("#replay");R.classList.add("on");
  const show=(tm,tx,pct)=>{$("#rt").textContent=tm;$("#rx").textContent=tx;$("#rb").style.width=pct+"%";};
- if(!items.length){show("","The events from the last night could not be read, or nothing happened. I cannot tell which.",100);replayT=setTimeout(stopReplay,4000);return;}
- const per=Math.max(1800,Math.min(3200,30000/items.length));let i=0;
- const step=()=>{if(i>=items.length){show("","That was the night"+(blind?", as far as I could see it.":"."),100);replayT=setTimeout(stopReplay,3000);return;}
+ if(!items.length){show("",o&&o.quiet?o.quiet:"The events from the last night could not be read, or nothing happened. I cannot tell which.",100);replayT=setTimeout(stopReplay,4000);return;}
+ const per=Math.max(1800,Math.min(3200,30000/items.length));let i=o&&o.intro?-1:0;
+ const step=()=>{if(i<0){show("",o.intro,0);i=0;replayT=setTimeout(step,2600);return;}if(i>=items.length){show("","That was the night"+(blind?", as far as I could see it.":"."),100);replayT=setTimeout(stopReplay,3000);return;}
   const it=items[i];show(new Date(it.t).toLocaleTimeString("en-GB",{timeZone:"Europe/London",hour:"2-digit",minute:"2-digit"}),it.text,Math.round(i/items.length*100));i++;replayT=setTimeout(step,per);};step();}
 function lettersText(){if(!NOTES||NOTES.available!==true)return"I cannot see the notes list, so I cannot say whether any letters are waiting. That is not the same as none.";const l=NOTES.notes||[];if(!l.length)return"None. Notes you leave for the Claudes wait here until you mark them done.";return l.slice(-10).reverse().map(n=>`${n.written_by||"Unknown sender"}\n${n.repo}: ${String(n.text||"").slice(0,200)}${n.off_limits?"\nOff limits: "+String(n.off_limits).slice(0,100):""}`).join("\n\n")+(l.length>10?`\nand ${l.length-10} more`:"")+"\n\nA letter is only a note. Nothing starts until you say so.";}
 function openSheet(t,j,rows){$("#st").textContent=t;$("#sj").textContent=j;$("#sb").replaceChildren(...rows);$("#sheet").classList.add("open");SHEET_FROM=document.activeElement;$("#sx").focus({preventScroll:true});}
