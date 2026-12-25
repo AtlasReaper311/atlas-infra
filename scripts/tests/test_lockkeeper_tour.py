@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import base64
+import importlib.util
 import json
 import sys
+import tempfile
 import threading
 import unittest
 import urllib.request
@@ -79,6 +82,86 @@ class EndpointTests(unittest.TestCase):
             self.assertEqual(ctx.exception.code, 405)
         finally:
             httpd.shutdown()
+
+
+HA_DIR = Path(__file__).resolve().parents[1] / "lockkeeper" / "ha"
+
+
+def load_focus_writer():
+    spec = importlib.util.spec_from_file_location("lockkeeper_focus_write", HA_DIR / "lockkeeper_focus_write.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class FocusWriterTests(unittest.TestCase):
+    def run_it(self, payload):
+        mod = load_focus_writer()
+        arg = base64.b64encode(json.dumps(payload).encode()).decode()
+        with tempfile.TemporaryDirectory() as tmp:
+            mod.OUT = str(Path(tmp) / "focus.json")
+            code = mod.main(["x", arg])
+            data = json.loads(Path(mod.OUT).read_text(encoding="utf-8")) if Path(mod.OUT).exists() else None
+        return code, data
+
+    def test_writes_a_room_the_house_accepts(self) -> None:
+        code, data = self.run_it({"room": "lookout", "seconds": 9.5, "say": "anything"})
+        self.assertEqual(code, 0)
+        self.assertEqual(set(data), {"schema", "room", "set_at", "expires_at", "source"})
+        state = server.focus_state({"LOCKKEEPER_FOCUS_FILE": "x"})  # unreadable path is fine: here we check the file format directly
+        self.assertFalse(state["active"])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "f.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            live = server.focus_state({"LOCKKEEPER_FOCUS_FILE": str(path)})
+        self.assertTrue(live["active"])
+        self.assertEqual(live["room"], "lookout")
+
+    def test_refuses_unknown_rooms_and_bad_times(self) -> None:
+        self.assertEqual(self.run_it({"room": "../etc", "seconds": 5})[0], 1)
+        self.assertEqual(self.run_it({"room": "office", "seconds": "5"})[0], 1)
+        self.assertEqual(self.run_it({"room": "office", "seconds": True})[0], 1)
+        self.assertEqual(load_focus_writer().main(["x", "###"]), 1)
+
+    def test_null_room_clears(self) -> None:
+        mod = load_focus_writer()
+        arg = base64.b64encode(b'{"room": null}').decode()
+        with tempfile.TemporaryDirectory() as tmp:
+            mod.OUT = str(Path(tmp) / "focus.json")
+            Path(mod.OUT).write_text("{}", encoding="utf-8")
+            self.assertEqual(mod.main(["x", arg]), 0)
+            self.assertFalse(Path(mod.OUT).exists())
+            self.assertEqual(mod.main(["x", arg]), 0)
+
+
+def pytest_yaml():
+    try:
+        import yaml  # noqa: PLC0415
+    except ImportError:
+        return None
+    return yaml
+
+
+def optional_yaml():
+    try:
+        import yaml  # noqa: PLC0415
+    except ImportError:
+        return None
+    return yaml
+
+
+class PackageTests(unittest.TestCase):
+    def test_package_and_sentences_parse_and_agree(self) -> None:
+        yaml = optional_yaml()
+        if yaml is None:
+            self.skipTest("pyyaml not installed")
+        pkg = yaml.safe_load((HA_DIR / "lockkeeper_tour.yaml").read_text(encoding="utf-8"))
+        sentences = yaml.safe_load((HA_DIR / "lockkeeper_tour_sentences.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(set(pkg["intent_script"]), set(sentences["intents"]))
+        self.assertTrue(all(name.startswith("Ramone") for name in sentences["intents"]))
+        self.assertEqual(pkg["rest_command"]["lockkeeper_tour"]["method"], "get")
+        self.assertIn("script.turn_on", json.dumps(pkg["intent_script"]["RamoneHouseTour"]))
+        self.assertEqual(set(tour.ROOMS), set(load_focus_writer().ROOMS))
 
 
 if __name__ == "__main__":

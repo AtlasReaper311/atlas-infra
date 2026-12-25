@@ -1,0 +1,20 @@
+language: en
+intents:
+  RamoneHouseTour:
+    data:
+      - sentences:
+          - "what's happening at the house"
+          - "what is happening at the house"
+          - "what's going on at the house"
+          - "what is going on at the house"
+          - "give me a tour of the house"
+          - "show me around the house"
+          - "tour the house"
+          - "how's the house doing"
+          - "how is the house doing"
+  RamoneHouseTourStop:
+    data:
+      - sentences:
+          - "stop the tour"
+          - "that's enough of the tour"
+          - "end the tour"
