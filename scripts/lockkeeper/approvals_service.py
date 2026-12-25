@@ -114,7 +114,7 @@ def save_pin(path: Path, pin: str) -> None:
     try:
         os.chmod(path, 0o600)
     except OSError:
-        pass
+        pass  # Windows has no Unix modes; the folder under the user's profile is already private to them.
 
 
 def check_pin(path: Path, pin: Any) -> bool | None:
@@ -159,7 +159,7 @@ class Desk:
         try:
             (self.dir / "approvals-mode").unlink()
         except FileNotFoundError:
-            pass
+            pass  # already off: switching off twice is harmless
         except OSError:
             return {"ok": False, "error": "Could not switch it off from here. Delete the mode file on Core."}
         self.log.add(self.clock(), "switched_off", device=device)
