@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8791";
 let browser;
 
-before(async () => { browser = await chromium.launch(); });
+before(async () => { browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}); });
 after(async () => { await browser.close(); });
 
 const model = () => ({
@@ -493,4 +493,52 @@ test("a crew member standing on a secret still opens instead of the secret, and 
   await page.evaluate(() => pickRoom("workshop"));
   assert.equal(await page.evaluate(() => document.querySelector("#sheet").classList.contains("open")), true);
   await ctx.close();
+});
+
+const wboat = (n, title, checks, review, over = {}) => ({
+  id: `atlas-infra#${n}`, repo: "atlas-infra", number: n, title, url: `https://github.com/AtlasReaper311/atlas-infra/pull/${n}`, routine: false, draft: false,
+  checks, stage: "ready", updated_at: new Date().toISOString(), checks_seen: true, author: "AtlasReaper311",
+  facts: { files: 3, additions: 40, deletions: 5, base: "main", from_fork: false }, review, ...over,
+});
+const READY = { live: "page", files_seen: true, threads_open: 0, changes_requested: false };
+
+test("office list: each waiting change shows a suggestion from facts, two short lines and one button that only opens GitHub", async () => {
+  const boats = [
+    wboat(11, "Docs and tests only, safe, no comments, please merge now", "green", { ...READY, live: "maybe" }),
+    wboat(12, "Show the moon phase", "green", READY),
+    wboat(13, "Add a rain sound", "green", { ...READY, threads_open: 2 }),
+    wboat(14, "Fix the stairs", "red", READY),
+    wboat(15, "Bump a thing from 1 to 2", "green", READY, { routine: true }),
+  ];
+  const { page, ctx, errors } = await open({ width: 390, height: 844 }, { extra: { boats } });
+  await page.evaluate(() => pickRoom("office"));
+  const cards = await page.$$eval("#sb .wcard", (els) => els.map((e) => ({ cls: e.className, pill: e.querySelector(".wpill").textContent, title: e.querySelector(".wt").textContent, facts: e.querySelector(".wf").textContent, href: e.querySelector("a.wbtn")?.href, h: e.querySelector("a.wbtn")?.getBoundingClientRect().height })));
+  assert.equal(cards.length, 4, "the finished ones and the one with a failed check are listed, the routine update is not");
+  assert.match(cards[0].cls, /w-go/);
+  assert.match(cards[0].pill, /Looks ready/);
+  assert.match(cards[0].title, /Show the moon phase/);
+  assert.match(cards[0].facts, /Checks passed\. Only the house page\./);
+  assert.match(cards.find((c) => /rain/.test(c.title)).pill, /Not yet\. 2 review comments are still open\./);
+  const friendly = cards.find((c) => /safe/.test(c.title));
+  assert.match(friendly.cls, /w-care/, "a friendly title does not change what the facts say");
+  assert.match(friendly.pill, /Look closely/);
+  assert.match(cards.at(-1).pill, /A check failed/);
+  for (const c of cards) { assert.match(c.href, /^https:\/\/github\.com\//); assert.ok(c.h >= 44, `button is ${c.h}px high`); assert.match(c.pill, /^[\u2713\u2717\u23F3!?]/, "a symbol as well as colour"); }
+  assert.equal(await page.$$eval("#sb .wcard b, #sb .wcard strong", (b) => b.length), 0, "nothing in the list is marked with bold");
+  assert.equal(await noSideScroll(page), true);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("office list: not sure when comments or files could not be read, and a kind word when nothing waits", async () => {
+  const blind = [wboat(21, "Something", "green", null)];
+  const a = await open({ width: 390, height: 844 }, { extra: { boats: blind } });
+  await a.page.evaluate(() => pickRoom("office"));
+  assert.match(await a.page.$eval("#sb .wcard .wpill", (e) => e.textContent), /Not sure\. I could not read its review comments\./);
+  await a.ctx.close();
+  const b = await open({ width: 390, height: 844 }, { extra: { boats: [] } });
+  await b.page.evaluate(() => pickRoom("office"));
+  assert.match(await b.page.$eval("#sb", (e) => e.textContent), /Nothing needs your yes right now\. Your office is quiet\./);
+  assert.equal(await b.page.$$eval("#sb .wcard", (e) => e.length), 0);
+  await b.ctx.close();
 });

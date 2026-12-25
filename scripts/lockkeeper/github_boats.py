@@ -12,8 +12,10 @@ import time
 import zoneinfo
 import urllib.error
 import urllib.parse
+import urllib.request
 from typing import Any, Callable
 
+from lockkeeper.review_hints import THREADS_QUERY, classify_live, read_threads
 from lockkeeper.spine import Fetcher
 
 
@@ -111,6 +113,23 @@ def london_midnight(now: datetime.datetime) -> datetime.datetime:
     return start.astimezone(datetime.timezone.utc)
 
 
+def github_graphql(token: str, query: str, variables: dict[str, Any]) -> Any | None:
+    """One read-only GraphQL query (never a mutation: the query text is fixed in review_hints). None when it fails."""
+    import json  # noqa: PLC0415
+
+    request = urllib.request.Request("https://api.github.com/graphql", data=json.dumps({"query": query, "variables": variables}).encode("utf-8"), method="POST",
+                                     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": "lockkeeper-studio"})
+    try:
+        with urllib.request.urlopen(request, timeout=12) as response:  # noqa: S310 fixed https host
+            return json.loads(response.read().decode("utf-8"))
+    except (urllib.error.URLError, OSError, ValueError, TimeoutError):
+        return None
+
+
+REVIEW_LOOKS = 12
+REVIEW_TTL = 300
+
+
 class GitHubReader:
     """Holds the call budget and per-pull-request cache between page refreshes."""
 
@@ -126,6 +145,8 @@ class GitHubReader:
         self.fallback_repos: set[str] = set()
         self.stats: dict[str, dict[str, Any]] = {}
         self.failed: dict[str, list[str]] = {}
+        self.graphql: Callable[[str, str, dict[str, Any]], Any | None] = github_graphql
+        self.reviews: dict[str, dict[str, Any]] = {}
 
     def _get(self, fetch: Fetcher, url: str) -> Any | None:
         return self._try(fetch, url)[0]
@@ -226,6 +247,38 @@ class GitHubReader:
         self.cache[key] = {"at": now, "updated": item.get("updated_at"), "checks": checks, "partial": partial, "looked": looked}
         return checks, partial, looked
 
+    def _review(self, fetch: Fetcher, item: dict[str, Any], owner: str) -> dict[str, Any]:
+        """What Atlas needs to decide: does merging put something live, and are review comments open. Needs a token.
+
+        Two calls per change (the file list, one fixed read-only GraphQL query), cached for five minutes and refreshed
+        whenever the change is updated. Without a token, or when a call fails, each answer is "unknown" or None.
+        """
+        key = f"{item['repository_url']}#{item['number']}"
+        hit = self.reviews.get(key)
+        now = self.clock()
+        if hit and now - hit["at"] < REVIEW_TTL and hit["updated"] == item.get("updated_at"):
+            return hit["value"]
+        value: dict[str, Any] = {"live": "unknown", "files_seen": False, "threads_open": None, "changes_requested": None}
+        if self.token and self._spend(2):
+            repo = str(item["repository_url"]).rsplit("/", 1)[-1]
+            expected = (self.stats.get(key) or {}).get("files")
+            files: list[dict[str, Any]] | None = []
+            for page in range(1, 4):
+                chunk = self._get(fetch, f"{item['repository_url']}/pulls/{item['number']}/files?per_page=100&page={page}")
+                if not isinstance(chunk, list):
+                    files = None
+                    break
+                files.extend(f for f in chunk if isinstance(f, dict))
+                if len(chunk) < 100:
+                    break
+            else:
+                files = None
+            value["files_seen"] = files is not None
+            value["live"] = classify_live(repo, files, expected)
+            value["threads_open"], value["changes_requested"] = read_threads(self.graphql(self.token, THREADS_QUERY, {"o": owner, "r": repo, "n": int(item["number"])}))
+        self.reviews[key] = {"at": now, "updated": item.get("updated_at"), "value": value}
+        return value
+
     def read(self, fetch: Fetcher, owner: str, now: datetime.datetime) -> dict[str, Any]:
         """Return {boats, ok, looked_at, total_open, problem}. ok is False when GitHub was unreadable."""
         self.problem = None
@@ -246,6 +299,9 @@ class GitHubReader:
         # Look at people's changes first, then routine ones, oldest look first.
         order = sorted((i for i in open_items if not i.get("draft")), key=lambda i: (routine(i), self.cache.get(f"{i['repository_url']}#{i['number']}", {}).get("at", 0)))
         looked_up = {id(i): self._checks(fetch, i) for i in order}
+        # Only changes that wait on Atlas (finished, not routine, not failing or running) get the review look, newest first.
+        wanting = [i for i in order if not routine(i) and looked_up[id(i)][0] in ("green", "approval", "unknown")][:REVIEW_LOOKS]
+        reviewed = {id(i): self._review(fetch, i, owner) for i in wanting}
         boats = []
         for i in open_items:
             c, partial, seen = ("unknown", False, "skipped") if i.get("draft") else looked_up.get(id(i), ("unknown", False, "skipped"))
@@ -253,6 +309,7 @@ class GitHubReader:
             boat["checks_partial"] = partial
             boat["checks_seen"] = seen == "looked"
             boat["checks_failed"] = seen == "failed"
+            boat["review"] = reviewed.get(id(i))
             boat["facts"] = self.stats.get(f"{i['repository_url']}#{i['number']}")
             boat["failed_checks"] = list(self.failed.get(f"{i['repository_url']}#{i['number']}", [])) if c == "red" else []
             boats.append(boat)

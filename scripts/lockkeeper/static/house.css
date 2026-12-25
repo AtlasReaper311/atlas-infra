@@ -142,3 +142,10 @@ body.tv::after{content:"";position:fixed;inset:0;background:#000;opacity:.12;poi
 .fx.tick{animation:fxtick .5s ease-in-out both}@keyframes fxtick{0%,100%{transform:rotate(0)}40%{transform:rotate(14deg)}}
 .fx.spinfast{animation:fxspin 2.2s cubic-bezier(.3,0,.2,1) both}.fx.spinslow{animation:fxspin 2.2s .1s cubic-bezier(.3,0,.2,1) both}@keyframes fxspin{to{transform:rotate(720deg)}}
 @media(prefers-reduced-motion:reduce){.rec.spin{animation:none}.fx,.fx.rise,.fx.flash,.fx.twinkle,.fx.ring,.fx.tick,.fx.spinfast,.fx.spinslow{animation:none;opacity:.9}}
+/* the list in Atlas's office: colour, a symbol and words together, never bold or colour alone */
+.wcard{border:1px solid #ffffff22;border-left:6px solid var(--td);border-radius:10px;padding:10px 12px;margin:10px 0;background:#ffffff08}
+.w-go{border-left-color:var(--g)}.w-care{border-left-color:var(--a)}.w-wait{border-left-color:#9ec5ff}.w-stop{border-left-color:#ff8f8f}
+.wpill{font-size:14px;color:var(--t);margin-bottom:4px}.w-go .wpill{color:var(--g)}.w-care .wpill{color:var(--a)}.w-wait .wpill{color:#9ec5ff}.w-stop .wpill{color:#ff8f8f}
+.wt{font-size:16px;line-height:1.3;color:var(--t)}.wf{font-size:13px;color:var(--td);margin-top:2px}.ws{font-size:11px;color:var(--tf);margin-top:2px}
+.wbtn{display:block;text-align:center;margin-top:10px;min-height:48px;line-height:48px;border:2px solid var(--a);border-radius:12px;color:var(--a);text-decoration:none;font-size:16px}
+.wbtn:focus-visible{outline:3px solid var(--t);outline-offset:2px}
