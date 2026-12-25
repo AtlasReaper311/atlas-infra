@@ -1,0 +1,62 @@
+# Spoken tour of the lock house: "Ramone, what's happening at the house?" (see lockkeeper_tour_sentences.yaml).
+# Copy to /config/packages/, lockkeeper_focus_write.py to /config, and the sentences file to /config/custom_sentences/en/,
+# then run check_config and restart. No model is involved: the house's /api/tour writes the words, Home Assistant speaks
+# them one room at a time with assist_satellite.announce, and the page follows by the focus file Home Assistant writes.
+# The tour only starts when asked, stops if the satellite leaves idle (someone talked over it) or on "stop the tour",
+# and is limited to eight rooms. Change the house address below if the house moves.
+rest_command:
+  lockkeeper_tour:
+    url: "http://100.114.117.61:8787/api/tour"
+    method: get
+    timeout: 10
+
+shell_command:
+  lockkeeper_focus: "python3 /config/lockkeeper_focus_write.py {{ payload }}"
+
+script:
+  lockkeeper_house_tour:
+    alias: "Lock house tour"
+    mode: single
+    sequence:
+      - action: rest_command.lockkeeper_tour
+        response_variable: tour
+      - variables:
+          rooms: "{{ (tour.content.rooms if tour.status == 200 and tour.content is mapping and tour.content.rooms is defined else [])[:8] }}"
+      - delay: "00:00:03"
+      - repeat:
+          for_each: "{{ rooms }}"
+          sequence:
+            - action: shell_command.lockkeeper_focus
+              data:
+                payload: "{{ {'room': repeat.item.room, 'seconds': (repeat.item.words | int(8)) / 2.6 + 6} | to_json | base64_encode }}"
+            - action: assist_satellite.announce
+              target:
+                entity_id: assist_satellite.ramone
+              data:
+                message: "{{ repeat.item.text }}"
+                preannounce: false
+            - condition: state
+              entity_id: assist_satellite.ramone
+              state: "idle"
+      - action: shell_command.lockkeeper_focus
+        data:
+          payload: "{{ {'room': none} | to_json | base64_encode }}"
+
+intent_script:
+  RamoneHouseTour:
+    action:
+      - action: script.turn_on
+        target:
+          entity_id: script.lockkeeper_house_tour
+    speech:
+      text: Right, a quick look round.
+  RamoneHouseTourStop:
+    action:
+      - action: script.turn_off
+        target:
+          entity_id: script.lockkeeper_house_tour
+      - action: shell_command.lockkeeper_focus
+        data:
+          payload: "{{ {'room': none} | to_json | base64_encode }}"
+    speech:
+      text: Okay, that's enough.
