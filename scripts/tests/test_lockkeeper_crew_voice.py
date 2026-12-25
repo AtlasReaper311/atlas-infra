@@ -162,10 +162,11 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual((cv.greeting(at(9)), cv.greeting(at(13)), cv.greeting(at(19))), ("Morning.", "Afternoon.", "Evening."))
         body = cv.with_face({"username": "Sparks"}, {})
         self.assertTrue(body["avatar_url"].startswith("https://raw.githubusercontent.com/AtlasReaper311/atlas-infra/main/"))
-        self.assertTrue(body["avatar_url"].endswith("/sparks.png"))
+        self.assertTrue(body["avatar_url"].endswith("/sparks-v2.png"))
         self.assertNotIn("avatar_url", cv.with_face({"username": "Sparks"}, {"LOCKKEEPER_AVATAR_BASE": ""}))
         for name in cv.VOICES.values():
-            self.assertTrue((__import__("pathlib").Path(cv.__file__).parents[2] / "docs" / "lockkeeper" / "avatars" / f"{name.lower().replace(' ', '-')}.png").exists())
+            picture = cv.with_face({"username": name}, {})["avatar_url"].rsplit("/", 1)[1]
+            self.assertTrue((__import__("pathlib").Path(cv.__file__).parents[2] / "docs" / "lockkeeper" / "avatars" / picture).exists(), picture)
 
     def test_embeds_have_member_colour_word_label_and_red_only_for_stuck(self):
         stuck = cv.dress(cv.decide(canal([boat(7)]), NOON, OLD)[0], {})
