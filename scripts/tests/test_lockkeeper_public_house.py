@@ -101,7 +101,10 @@ class PublicHouse(unittest.TestCase):
                 self.assertNotIn(banned, text, f"{name} contains {banned}")
             for url in re.findall(r"https?://[^\s\"'<>)\\]+", text):
                 self.assertIn(url, ALLOWED_URLS, f"{name} links to {url}")
-            self.assertNotRegex(text, r"""\b(?:src|href)\s*=\s*["'](?:https?:)?//""" if "w3.org" not in text else r"(?!)")
+            # https links are held to ALLOWED_URLS above. What that loop cannot see is a
+            # protocol-relative link (//host/x) or a plain http one in src or href, so
+            # forbid those outright. The SVG namespace lives in xmlns, not src or href.
+            self.assertNotRegex(text, r"""\b(?:src|href)\s*=\s*["'](?://|http:)""", f"{name} has a protocol-relative or http src or href")
 
     def test_the_demo_is_forced_and_labelled(self) -> None:
         boot = self.files["js/boot.js"]
