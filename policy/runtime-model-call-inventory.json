@@ -2,7 +2,7 @@
   "schema_version": "atlas-runtime-model-call-inventory/v1",
   "owner": "AtlasReaper311/atlas-infra",
   "generated": false,
-  "last_verified": "2026-08-19",
+  "last_verified": "2026-12-26",
   "part_0_status": "READY FOR IMPLEMENTATION PLAN",
   "eval_harness_repository": "atlas-eval-harness",
   "promotion_coverage_policy": "policy/model-promotion-coverage.json",
@@ -84,7 +84,8 @@
         "app/main.py exposes POST /api/chat with memory injection"
       ],
       "notes": [
-        "This is distinct from session summarisation and should not inherit its low-risk exemption."
+        "This is distinct from session summarisation and should not inherit its low-risk exemption.",
+        "Re-read 2026-12-26: the committed chat_model default is still llama3.1:8b. Home Assistant now reaches Ramone through the Hermes route, so whether this route is still called is unconfirmed. Recorded as a known gap in policy/model-assignments.json."
       ]
     },
     {
@@ -162,15 +163,16 @@
       "repository": "AtlasReaper311/atlas-corpus",
       "classification": "interactive-live",
       "capability_id": "corpus-retrieval",
-      "model": "mistral:7b",
-      "model_source": "runtime",
-      "endpoint": "GET/POST /ask -> Ollama /api/generate",
+      "model": "qwen3.5-mtp",
+      "model_source": "source",
+      "endpoint": "GET/POST /ask -> OpenAI-compatible /v1/chat/completions (Ollama /api/generate remains an alternate provider path)",
       "runtime_evidence": [
-        "WSL Docker atlas-corpus-corpus-1 ANSWER_MODEL=mistral:7b",
-        "app/main.py calls /api/generate"
+        "AtlasReaper311/atlas-corpus app/config.py defaults answer_model and answer_openai_model to qwen3.5-mtp with answer_provider openai",
+        "app/main.py sends temperature 0.0 and max_tokens 140 and no thinking switch on the OpenAI path"
       ],
       "notes": [
-        "Promotion evidence exists for qwen3:14b, so this remains a live/promoted mismatch."
+        "Re-read from source on 2026-12-26. The August row recorded a runtime value of mistral:7b; this row is source evidence and does not prove the running container.",
+        "The committed default has no corpus-retrieval promotion record, only qwen3:14b does. Recorded as a known gap in policy/model-assignments.json."
       ]
     },
     {
@@ -211,15 +213,16 @@
       "repository": "AtlasReaper311/atlas-daily-digest",
       "classification": "async-summary",
       "capability_id": "daily-digest-synthesis",
-      "model": "llama3.1:8b",
+      "model": "qwen3.5-mtp",
       "model_source": "source",
-      "endpoint": "Worker scheduled digest -> Ollama tunnel /api/chat",
+      "endpoint": "Worker scheduled digest -> resident llama-server /v1/chat/completions when LLM_URL is set, else Ollama /api/chat",
       "runtime_evidence": [
-        "wrangler.toml OLLAMA_MODEL=llama3.1:8b",
-        "src/index.js calls /api/chat"
+        "wrangler.toml sets LLM_URL and LLM_MODEL=qwen3.5-mtp and OLLAMA_MODEL=qwen3:14b",
+        "src/index.js sends enable_thinking false on the resident path and think false on the Ollama path"
       ],
       "notes": [
-        "Cloudflare/provider live state was not mutated or verified in Part 0."
+        "Re-read from source on 2026-12-26. The August row named llama3.1:8b, which the Worker no longer names.",
+        "Cloudflare/provider live state was not verified. No digest promotion record exists for either model."
       ]
     },
     {
@@ -253,6 +256,24 @@
       ],
       "notes": [
         "Included as requested runtime evidence only; per-user Open WebUI model choices were not inspected."
+      ]
+    },
+    {
+      "id": "ramone-voice-scripts-direct-llm",
+      "service": "Ramone voice scripts",
+      "repository": null,
+      "classification": "interactive-live",
+      "capability_id": null,
+      "model": "qwen3.5-mtp",
+      "model_source": "source",
+      "endpoint": "two Hermes plugin scripts -> resident llama-server /v1/chat/completions, model field \"local\"",
+      "runtime_evidence": [
+        "Two scripts post to the resident llama-server directly with max_tokens 160 to 300 and no thinking switch",
+        "All other voice scripts go through the Hermes agent, which owns its own model setting"
+      ],
+      "notes": [
+        "Found on 2026-12-26. An earlier plan said six scripts call a model directly; only two do.",
+        "The served model is whichever one llama-server has loaded, and the name sent is ignored. No capability row exists for these calls yet."
       ]
     }
   ]

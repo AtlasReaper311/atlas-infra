@@ -1,0 +1,64 @@
+name: Model assignments drift
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 7 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: model-assignments-drift
+  cancel-in-progress: false
+
+jobs:
+  drift:
+    name: Compare caller defaults with the approved model list
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out Atlas Infra
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0, Node 24
+
+      - name: Validate the list and its tests
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/model_assignments.py
+          python3 -m unittest scripts.tests.test_model_assignments -v
+
+      - name: Read caller sources and report drift
+        env:
+          GITHUB_TOKEN: ${{ secrets.ATLAS_PROJECTS_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          python3 scripts/model_assignments.py --drift \
+            --json-out reports/model-assignments-drift.json
+        # Read only. Exit 1 means a caller disagrees with the list, or a recorded
+        # gap has closed and its entry should be removed. Recorded gaps alone pass.
+
+      - name: Summarise
+        if: always() && hashFiles('reports/model-assignments-drift.json') != ''
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          report = json.load(open("reports/model-assignments-drift.json"))
+          print("## Model assignments drift")
+          print()
+          for key, value in sorted(report.get("summary", {}).items()):
+              print(f"- {key}: {value}")
+          for item in report.get("results", []):
+              if item["status"] != "ok":
+                  print(f"- {item['status']}: {item['capability']} {item['field']} ({item['detail']})")
+          PY
+
+      - name: Upload report
+        if: always() && hashFiles('reports/model-assignments-drift.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.1, Node 24
+        with:
+          name: model-assignments-drift-${{ github.run_id }}
+          path: reports/model-assignments-drift.json
+          if-no-files-found: error
+          retention-days: 30
