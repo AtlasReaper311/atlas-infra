@@ -32,3 +32,14 @@ It reads the active repositories in `policy/estate-registry.json` (or each `--re
 - Drawer reports for private repositories use the name `private-repo` and a short hash in the ref, because the drawer feeds a public status page. The full name appears only in the local `sweep.md` and `sweep.json`.
 - The token needs read access to pull requests, checks, Dependabot alerts and Actions variables. A permission the token lacks shows as a NOTE on that repository, not as a clean result.
 - Alert scope (`runtime` or `development`) is GitHub's own value for the dependency.
+
+## Optional sync-and-pin report (`--sync-pin`)
+
+Pass `--sync-pin` to also write read-only `sync-pin.json` and `sync-pin.md` reports checking:
+
+1. Service port mismatches for the same named service (separating host ports from container ports).
+2. Workflow SHAs that are not reachable from `main`, mutable refs (`ref: main`, `@v4`), or pins behind `main` whose pinned file changed (pins behind `main` whose pinned file did not change are reported as harmless).
+3. Repositories with no automatic `push` or `pull_request` workflow checks.
+4. Shared site navigation differences across web surfaces and navigation policy files.
+
+Without `--sync-pin`, the weekly sweep behaves identically to before. Errors in `--sync-pin` are isolated to `sync-pin-error.txt` and never fail the normal sweep. Sync-and-pin findings are never sent to Discord, SMS, or the drawer. Deliberate public exceptions are recorded in `policy/sync-pin-allowlist.json` with exact repository, file, target, and reason; local private runs may pass an additional `--extra-allowlist` file stored outside any git repository.

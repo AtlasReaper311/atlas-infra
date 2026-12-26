@@ -1,0 +1,19 @@
+{
+  "schema_version": "atlas-sync-pin-allowlist/v1",
+  "entries": [
+    {
+      "repository": "AtlasReaper311/atlas-infra",
+      "file": ".github/workflows/validate-private-estate.yml",
+      "kind": "workflow_pin",
+      "target": "AtlasReaper311/atlas-infra@c43148d8fc7bbaecf79753f612ea44593459dbe8",
+      "reason": "Deliberately pinned to main-reachable commit c43148d8 carrying stable estate_policy.py and estate-policy.json rather than job.workflow_sha (documented in workflow header)."
+    },
+    {
+      "repository": "AtlasReaper311/atlas-infra",
+      "file": ".github/workflows/validate-private-estate-policy.yml",
+      "kind": "workflow_pin",
+      "target": "AtlasReaper311/atlas-infra@c43148d8fc7bbaecf79753f612ea44593459dbe8",
+      "reason": "Deliberately pinned to main-reachable commit c43148d8 carrying stable estate_policy.py and estate-policy.json rather than job.workflow_sha (documented in workflow header)."
+    }
+  ]
+}
