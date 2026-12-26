@@ -17,7 +17,7 @@ DOMAINS_SCHEMA = "atlas-control-plane/atlas-owned-domains/v1"
 SURFACE_SCHEMA = "atlas-control-plane/public-interface-surface/v1"
 
 REQUIRED_GLOBAL_ROUTES = ("Work", "Writing", "Lab", "About")
-REQUIRED_V2_GLOBAL_ROUTES = ("Work", "Writing", "Lab", "Systems", "About")
+REQUIRED_V2_GLOBAL_ROUTES = ("Work", "Writing", "Lab", "AI", "Systems", "About")
 REQUIRED_STATUS_FIELDS = (
     "estate.operational",
     "estate.total_components",
@@ -528,7 +528,7 @@ def validate_system(doc: dict[str, Any]) -> ValidationResult:
     require(
         _route_labels(navigation.get("global_routes"))
         == REQUIRED_V2_GLOBAL_ROUTES,
-        "v2 global routes must be Work, Writing, Lab, Systems, About in order",
+        "v2 global routes must be Work, Writing, Lab, AI, Systems, About in order",
         errors,
     )
     desktop = navigation.get("desktop", {})

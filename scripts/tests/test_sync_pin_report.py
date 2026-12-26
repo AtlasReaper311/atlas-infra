@@ -350,6 +350,44 @@ class NavigationTests(unittest.TestCase):
             self.assertEqual(0, clean["counts"]["real_problem"])
 
 
+class ActionPinBumpTests(unittest.TestCase):
+    OLD = "steps:\n  - uses: actions/checkout@" + "a" * 40 + " # v6.0.0\n  - run: echo hi\n"
+    BUMPED = "steps:\n  - uses: actions/checkout@" + "b" * 40 + " # v7.0.0, Node 24\n  - run: echo hi\n"
+    CHANGED = BUMPED.replace("echo hi", "echo changed")
+
+    def _client(self, old: str, new: str) -> FakeGitHubClient:
+        sha = "c" * 40
+        base = "/repos/ExampleOwner/repo-target/contents/.github/workflows/gate.yml"
+        return FakeGitHubClient({f"{base}?ref={sha}": _b64_file(old), f"{base}?ref=main": _b64_file(new)})
+
+    def test_only_sha_and_version_comment_changes_count_as_bumps(self) -> None:
+        client = self._client(self.OLD, self.BUMPED)
+        self.assertTrue(
+            spr.only_action_pin_bumps(client, "ExampleOwner/repo-target", "c" * 40, ".github/workflows/gate.yml")
+        )
+
+    def test_any_other_change_or_unreadable_file_is_not_a_bump(self) -> None:
+        client = self._client(self.OLD, self.CHANGED)
+        self.assertFalse(
+            spr.only_action_pin_bumps(client, "ExampleOwner/repo-target", "c" * 40, ".github/workflows/gate.yml")
+        )
+        empty = FakeGitHubClient({})
+        self.assertFalse(
+            spr.only_action_pin_bumps(empty, "ExampleOwner/repo-target", "c" * 40, ".github/workflows/gate.yml")
+        )
+        self.assertFalse(
+            spr.only_action_pin_bumps(client, "ExampleOwner/repo-target", "c" * 40, ".github/workflows/")
+        )
+
+    def test_permission_change_is_not_hidden(self) -> None:
+        old = "permissions:\n  contents: write\n" + self.OLD
+        new = "permissions:\n  contents: read\n" + self.BUMPED
+        client = self._client(old, new)
+        self.assertFalse(
+            spr.only_action_pin_bumps(client, "ExampleOwner/repo-target", "c" * 40, ".github/workflows/gate.yml")
+        )
+
+
 class SweepOptInAndIsolationTests(unittest.TestCase):
     def _minimal_sweep_client(self) -> FakeGitHubClient:
         return FakeGitHubClient(
