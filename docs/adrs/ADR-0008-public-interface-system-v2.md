@@ -297,3 +297,9 @@ Creating `atlas-interface-kit` adds a dedicated implementation repository. This 
 The policy and validators become more opinionated. They must remain bounded to shared roles and must not reject justified product-specific behaviour merely because markup differs.
 
 No current product is declared v2-conformant until its repository-native implementation, preview evidence, merge, deployment, and live verification are complete.
+
+## Amendment, 26 December 2026: the AI route
+
+The shared header and mobile bar now carry an AI route between Lab and Systems, so the global routes are Work, Writing, Lab, AI, Systems, About. The live site and the status site already show it. `policy/public-interface-system-v2.json`, the route constant in `scripts/validate_public_interface.py` and the route count in the system schema (five or six items) were updated to match. The v1 shell contract in `policy/public-interface-contract.json` is unchanged and still requires Work, Writing, Lab, About.
+
+Repositories that check out this repository at a pinned commit keep validating against that commit. They see the six routes only when they move their pin, and each should do so together with its own header change.

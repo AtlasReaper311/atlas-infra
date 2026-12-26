@@ -89,11 +89,11 @@ class PublicInterfacePolicyTests(unittest.TestCase):
 
     def test_v2_header_route_order_is_governed(self) -> None:
         candidate = copy.deepcopy(self.system)
-        candidate["navigation"]["global_routes"][3]["label"] = "About"
+        candidate["navigation"]["global_routes"][4]["label"] = "About"
         result = validate_system(candidate)
         self.assertFalse(result.ok)
         self.assertIn(
-            "v2 global routes must be Work, Writing, Lab, Systems, About in order",
+            "v2 global routes must be Work, Writing, Lab, AI, Systems, About in order",
             result.errors,
         )
 

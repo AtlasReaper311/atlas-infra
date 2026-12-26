@@ -507,6 +507,28 @@ def list_repo_tree_paths(client: Any, repository: str, ref: str = "main") -> set
     }
 
 
+_ACTION_PIN_LINE = re.compile(r"^(\s*(?:-\s*)?uses:\s*\S+?@)[0-9a-f]{40}\b.*$", re.M)
+
+
+def normalise_action_pins(text: str) -> str:
+    """Blank the commit SHA and trailing comment of every `uses: x@<40 hex>` line."""
+    return _ACTION_PIN_LINE.sub(r"\1<pinned>", text)
+
+
+def only_action_pin_bumps(client: Any, target_repo: str, sha: str, pinned_path: str) -> bool:
+    """True only when the file differs between `sha` and main solely by action SHA pins.
+
+    Any read problem returns False, so the item stays in the Ask Atlas bucket.
+    """
+    if pinned_path.endswith("/"):
+        return False
+    old_status, old_text = fetch_file_text(client, target_repo, pinned_path, ref=sha)
+    new_status, new_text = fetch_file_text(client, target_repo, pinned_path, ref="main")
+    if old_status != "ok" or new_status != "ok" or old_text is None or new_text is None:
+        return False
+    return normalise_action_pins(old_text) == normalise_action_pins(new_text)
+
+
 def _pinned_file_changed_since(
     client: Any,
     target_repo: str,
@@ -891,6 +913,7 @@ def run_report(
                         pinned_files = pin["pinned_files"]
                         if pinned_files:
                             changed_files: list[str] = []
+                            bump_only_files: list[str] = []
                             check_errored = False
                             for pf in pinned_files:
                                 pf_status, did_change = _pinned_file_changed_since(
@@ -899,7 +922,11 @@ def run_report(
                                 if pf_status != "ok":
                                     check_errored = True
                                     break
-                                if did_change:
+                                if did_change and only_action_pin_bumps(
+                                    client, pin["target_repo"], pin["ref"], pf
+                                ):
+                                    bump_only_files.append(pf)
+                                elif did_change:
                                     changed_files.append(pf)
                             if check_errored:
                                 _add_item(
@@ -924,7 +951,12 @@ def run_report(
                                     target=pin["target_id"],
                                     message=(
                                         f"Behind main by {ahead_by} commit(s), but pinned file(s) "
-                                        f"({', '.join(pinned_files)}) did not change since `{pin['ref'][:10]}`."
+                                        f"({', '.join(pinned_files)}) "
+                                        + (
+                                            f"changed only by action version pins ({', '.join(bump_only_files)}) since `{pin['ref'][:10]}`."
+                                            if bump_only_files
+                                            else f"did not change since `{pin['ref'][:10]}`."
+                                        )
                                     ),
                                 )
                             else:
@@ -1245,14 +1277,14 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"| Real problems | {counts['real_problem']} |",
         f"| Ask Atlas | {counts['ask_atlas']} |",
         f"| Deliberate (allowlisted) | {counts['deliberate']} |",
-        f"| Harmless (behind main, pinned file unchanged) | {counts['harmless']} |",
+        f"| Harmless (behind main, pinned file unchanged or only action pins bumped) | {counts['harmless']} |",
         f"| Could not check | {counts['could_not_check']} |",
     ]
     section_titles = [
         ("real_problem", "Real problems"),
         ("ask_atlas", "Ask Atlas"),
         ("deliberate", "Deliberate (allowlisted)"),
-        ("harmless", "Harmless (behind main, pinned file unchanged)"),
+        ("harmless", "Harmless (behind main, pinned file unchanged or only action pins bumped)"),
         ("could_not_check", "Could not check"),
     ]
     for key, title in section_titles:
