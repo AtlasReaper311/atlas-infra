@@ -1,0 +1,11 @@
+/* Public demo additions: the intro card and the example-data banner. House styling stays in house.css. */
+#about{position:fixed;z-index:60;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(560px,calc(100vw - 24px));max-height:78vh;overflow:auto;background:rgba(14,18,30,.96);color:#e8ecf6;border:1px solid #3a4565;border-radius:14px;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.55);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+#about[hidden]{display:none}
+#about h2{margin:0 0 6px;font-size:17px}
+#about p{margin:0 0 9px}
+#about ul{margin:0 0 10px;padding-left:18px}
+#about a{color:#9cc4ff}
+#about .pill{margin-top:4px;min-height:44px}
+#aboutbtn{border-color:#9cc4ff}
+.tag{font-weight:600}
+@media (max-width:560px){#about{width:calc(100vw - 16px);padding:14px}}
