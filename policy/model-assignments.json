@@ -1,0 +1,149 @@
+{
+  "schema_version": "atlas-model-assignments/v1",
+  "owner": "AtlasReaper311/atlas-infra",
+  "adr": "ADR-0021",
+  "last_verified": "2026-12-26",
+  "note": "One list of which model each capability uses and with which settings. The coverage policy says what is promoted. This file says what each caller is meant to run. scripts/model_assignments.py checks it offline, and with --drift compares it with each caller's committed defaults. It does not prove a running service. Changing an approved model or setting here needs the capability's evals rerun first.",
+  "banned_for_reasoning": ["llama3.1:8b"],
+  "fixed_served_names": ["qwen3.5-mtp"],
+  "approval_states": ["promoted", "flagged-unpromoted", "exempt", "undecided"],
+  "assignments": [
+    {
+      "capability_id": "ramone-rag-generation",
+      "approval": "promoted",
+      "approved_model": "qwen3.5-mtp",
+      "thinking": "off",
+      "temperature": 0.2,
+      "max_tokens": 512,
+      "direct_route": true,
+      "when_unavailable": "not-recorded",
+      "source_checks": [
+        {"field": "model", "repository": "ollama-rag-kit", "path": "app/config.py", "pattern": "llm_model: str = \"([^\"]+)\"", "expect": "qwen3.5-mtp"},
+        {"field": "model", "repository": "ollama-rag-kit", "path": "app/config.py", "pattern": "openai_model: str = \"([^\"]+)\"", "expect": "qwen3.5-mtp"},
+        {"field": "thinking", "repository": "ollama-rag-kit", "path": "app/config.py", "pattern": "llm_think: bool = (\\w+)", "expect": "False"},
+        {"field": "temperature", "repository": "ollama-rag-kit", "path": "app/config.py", "pattern": "temperature: float = ([0-9.]+)", "expect": "0.2"},
+        {"field": "max_tokens", "repository": "ollama-rag-kit", "path": "app/config.py", "pattern": "openai_max_tokens: int = (\\d+)", "expect": "512"}
+      ]
+    },
+    {
+      "capability_id": "corpus-retrieval",
+      "approval": "promoted",
+      "approved_model": "qwen3:14b",
+      "thinking": "off",
+      "temperature": 0.0,
+      "max_tokens": 140,
+      "direct_route": true,
+      "when_unavailable": "excerpts-fallback",
+      "known_gaps": [
+        {
+          "id": "corpus-default-unpromoted",
+          "summary": "The committed default is qwen3.5-mtp, which has no corpus-retrieval promotion record. Only qwen3:14b does. Either run the corpus evals for qwen3.5-mtp and record a promotion, or move the default back.",
+          "needs": "owner decision, then an owner-timed eval run"
+        },
+        {
+          "id": "corpus-thinking-switch-missing",
+          "summary": "The OpenAI-compatible answer call sends no thinking switch, while the RAG kit and the digest do. With a thinking model this can spend the 140 token budget before any answer. Unverified against the running server.",
+          "needs": "check the running server, then a small source fix with the corpus evals rerun"
+        }
+      ],
+      "source_checks": [
+        {"field": "model", "repository": "atlas-corpus", "path": "app/config.py", "pattern": "answer_model: str = \"([^\"]+)\"", "expect": "qwen3:14b", "known_gap": "corpus-default-unpromoted"},
+        {"field": "model", "repository": "atlas-corpus", "path": "app/config.py", "pattern": "answer_openai_model: str = \"([^\"]+)\"", "expect": "qwen3:14b", "known_gap": "corpus-default-unpromoted"},
+        {"field": "max_tokens", "repository": "atlas-corpus", "path": "app/config.py", "pattern": "answer_openai_max_tokens: int = (\\d+)", "expect": "140"}
+      ]
+    },
+    {
+      "capability_id": "postmortem-drafting",
+      "approval": "promoted",
+      "approved_model": "qwen3:14b",
+      "thinking": "off",
+      "temperature": 0.0,
+      "max_tokens": null,
+      "timeout_seconds": 600,
+      "direct_route": true,
+      "when_unavailable": "fail-clearly",
+      "source_checks": [
+        {"field": "model", "repository": "atlas-postmortem", "path": "src/atlas_postmortem/config.py", "pattern": "ATLAS_PM_MODEL\", \"([^\"]+)\"", "expect": "qwen3:14b"},
+        {"field": "thinking", "repository": "atlas-postmortem", "path": "src/atlas_postmortem/ollama.py", "pattern": "\"think\": (\\w+)", "expect": "False"},
+        {"field": "temperature", "repository": "atlas-postmortem", "path": "src/atlas_postmortem/ollama.py", "pattern": "\"temperature\": ([0-9.]+)", "expect": "0.0"},
+        {"field": "timeout", "repository": "atlas-postmortem", "path": "src/atlas_postmortem/config.py", "pattern": "\"ATLAS_PM_OLLAMA_TIMEOUT\", (\\d+)", "expect": "600"}
+      ]
+    },
+    {
+      "capability_id": "watch-concierge",
+      "approval": "flagged-unpromoted",
+      "approved_model": "qwen3.5-mtp",
+      "thinking": "not-recorded",
+      "temperature": null,
+      "max_tokens": null,
+      "direct_route": true,
+      "when_unavailable": "not-recorded",
+      "known_gaps": [
+        {
+          "id": "watch-evals-incomplete",
+          "summary": "The 14 of 14 result is in doubt: two privacy cases were missing from that run. The model is on the owner-accepted flagged path, not promoted.",
+          "needs": "owner-timed eval run with the two cases added"
+        }
+      ],
+      "source_checks": [
+        {"field": "model", "repository": "atlas-watch", "path": "services/watch-concierge/identity.json", "pattern": "\"alias\": \"([^\"]+)\"", "expect": "qwen3.5-mtp"}
+      ]
+    },
+    {
+      "capability_id": "daily-digest-synthesis",
+      "approval": "flagged-unpromoted",
+      "approved_model": "qwen3.5-mtp",
+      "alternate_models": ["qwen3:14b"],
+      "thinking": "off",
+      "temperature": 0.4,
+      "max_tokens": 220,
+      "direct_route": true,
+      "when_unavailable": "template-fallback",
+      "known_gaps": [
+        {
+          "id": "digest-unpromoted",
+          "summary": "No digest promotion record exists for either model. The older documents that name llama3.1:8b for the digest are out of date: the Worker now names qwen3:14b for Ollama and qwen3.5-mtp for the resident server.",
+          "needs": "owner-timed baseline run on the three digest cases"
+        }
+      ],
+      "source_checks": [
+        {"field": "model", "repository": "atlas-daily-digest", "path": "wrangler.toml", "pattern": "^LLM_MODEL = \"([^\"]+)\"", "expect": "qwen3.5-mtp"},
+        {"field": "model", "repository": "atlas-daily-digest", "path": "wrangler.toml", "pattern": "^OLLAMA_MODEL = \"([^\"]+)\"", "expect": "qwen3:14b"}
+      ]
+    },
+    {
+      "capability_id": "ramone-live-chat",
+      "approval": "undecided",
+      "approved_model": null,
+      "thinking": "not-recorded",
+      "temperature": null,
+      "max_tokens": null,
+      "direct_route": true,
+      "when_unavailable": "not-recorded",
+      "known_gaps": [
+        {
+          "id": "memory-chat-default-banned",
+          "summary": "The memory service's committed chat default is llama3.1:8b, which is banned for interactive answers. Home Assistant now reaches Ramone through the Hermes route, so this service route may be unused. Not confirmed.",
+          "needs": "confirm whether anything still calls the memory service chat route, then retire it or choose a model"
+        }
+      ],
+      "source_checks": [
+        {"field": "model", "repository": "ramone-memory", "path": "app/config.py", "pattern": "chat_model: str = \"([^\"]+)\"", "expect": "none-chosen", "known_gap": "memory-chat-default-banned"}
+      ]
+    },
+    {
+      "capability_id": "session-summarisation",
+      "approval": "exempt",
+      "approved_model": "llama3.1:8b",
+      "thinking": "n/a",
+      "temperature": 0.2,
+      "max_tokens": null,
+      "direct_route": true,
+      "when_unavailable": "not-recorded",
+      "exemption": "Summarisation of finished sessions only. llama3.1:8b is acceptable here and nowhere that makes causal or factual claims.",
+      "source_checks": [
+        {"field": "temperature", "repository": "ramone-memory", "path": "app/config.py", "pattern": "temperature: float = ([0-9.]+)", "expect": "0.2"}
+      ]
+    }
+  ]
+}
