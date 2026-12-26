@@ -15,6 +15,7 @@
     {"repository":"AtlasReaper311/atlas-request-xray","lifecycle":"active","scope":"public","provenance":"original"},
     {"repository":"AtlasReaper311/atlas-resource-audit","lifecycle":"active","scope":"public","provenance":"original"},
     {"repository":"AtlasReaper311/ollama-rag-kit","lifecycle":"active","scope":"public","provenance":"original"},
+    {"repository":"AtlasReaper311/ramone-uptime-witness","lifecycle":"active","scope":"public","provenance":"original"},
     {"repository":"AtlasReaper311/worker-meta-kit","lifecycle":"active","scope":"public","provenance":"original"}
   ]
 }
