@@ -344,7 +344,50 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--post-drawer", action="store_true", help=f"report review, major and security items; needs {NOTIFY_TOKEN_ENV}")
     parser.add_argument("--drawer-url", default=DEFAULT_DRAWER_URL)
+    parser.add_argument("--sync-pin", action="store_true", help="opt-in: also write read-only sync-pin.json and sync-pin.md (never posts to drawer)")
+    parser.add_argument("--sync-pin-allowlist", type=Path, default=Path("policy/sync-pin-allowlist.json"))
+    parser.add_argument("--extra-allowlist", type=Path, action="append", default=[])
+    parser.add_argument("--public-classifications", type=Path, default=Path("policy/public-repository-classifications.json"))
+    parser.add_argument("--exclude-repo", action="append", default=[], help="owner/name; repeatable; excluded from --sync-pin")
     return parser.parse_args(argv)
+
+
+def _run_opt_in_sync_pin(args: argparse.Namespace, client: Any, private: set[str]) -> None:
+    """Run the opt-in sync-and-pin report without ever failing the normal sweep."""
+    try:
+        import sync_pin_report
+
+        if args.repo:
+            scan_repos = list(args.repo)
+        elif args.public_classifications.is_file():
+            scan_repos = sync_pin_report.public_repositories_from_classifications(args.public_classifications)
+        else:
+            scan_repos = repositories_from_registry(args.registry)
+        if private:
+            scan_repos = sorted(set(scan_repos) | private)
+        allow_paths = [args.sync_pin_allowlist, *args.extra_allowlist]
+        allow = sync_pin_report.load_allowlist(allow_paths)
+        report = sync_pin_report.run_report(
+            client,
+            scan_repos,
+            owner=args.owner or "AtlasReaper311",
+            allowlist=allow,
+            exclude_repos=set(args.exclude_repo),
+        )
+        _, md_path = sync_pin_report.write_report(report, args.output)
+        counts = report["counts"]
+        print(
+            f"Sync-pin report (opt-in): real_problem={counts['real_problem']}, "
+            f"ask_atlas={counts['ask_atlas']}, deliberate={counts['deliberate']}, "
+            f"harmless={counts['harmless']}, could_not_check={counts['could_not_check']} -> {md_path}"
+        )
+    except Exception as exc:  # noqa: BLE001 - sync-pin failure must never break the weekly sweep
+        args.output.mkdir(parents=True, exist_ok=True)
+        (args.output / "sync-pin-error.txt").write_text(
+            f"sync-pin report failed: {type(exc).__name__}: {exc}\n",
+            encoding="utf-8",
+        )
+        print(f"sync-pin report skipped due to error ({type(exc).__name__}); normal sweep unaffected.", file=sys.stderr)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -385,6 +428,8 @@ def main(argv: list[str] | None = None) -> int:
         reports = drawer_reports(results)
         sent = post_drawer(reports, args.drawer_url, notify_token)
         print(f"Drawer: {sent} of {len(reports)} reports sent.")
+    if args.sync_pin:
+        _run_opt_in_sync_pin(args, client, private)
     return 0
 
 

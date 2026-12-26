@@ -1,0 +1,51 @@
+name: Sync and pin report (manual)
+
+# Read-only public drift report for ports, workflow SHAs, missing automatic CI,
+# and shared site navigation. Manual workflow_dispatch only (schedule stays off).
+# Covers public repositories only so private repository names, IPs, and
+# hostnames never appear in public logs or artifacts.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-pin-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Build public sync-and-pin report
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out Atlas Infra
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0, Node 24
+
+      - name: Validate sync-and-pin tooling
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/sync_pin_report.py scripts/dependabot_weekly_sweep.py
+          python3 -m unittest scripts.tests.test_sync_pin_report scripts.tests.test_dependabot_weekly_sweep -v
+
+      - name: Run public read-only sync-and-pin report
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p reports/sync-pin
+          python3 scripts/sync_pin_report.py \
+            --classifications policy/public-repository-classifications.json \
+            --allowlist policy/sync-pin-allowlist.json \
+            --output reports/sync-pin
+          cat reports/sync-pin/sync-pin.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload sync-and-pin report artifact
+        if: always() && hashFiles('reports/sync-pin/sync-pin.*') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.1, Node 24
+        with:
+          name: sync-pin-report-${{ github.run_id }}
+          path: reports/sync-pin/sync-pin.*
+          retention-days: 30
