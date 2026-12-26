@@ -4,9 +4,18 @@
   "adr": "ADR-0021",
   "last_verified": "2026-12-26",
   "note": "One list of which model each capability uses and with which settings. The coverage policy says what is promoted. This file says what each caller is meant to run. scripts/model_assignments.py checks it offline, and with --drift compares it with each caller's committed defaults. It does not prove a running service. Changing an approved model or setting here needs the capability's evals rerun first.",
-  "banned_for_reasoning": ["llama3.1:8b"],
-  "fixed_served_names": ["qwen3.5-mtp"],
-  "approval_states": ["promoted", "flagged-unpromoted", "exempt", "undecided"],
+  "banned_for_reasoning": [
+    "llama3.1:8b"
+  ],
+  "fixed_served_names": [
+    "qwen3.5-mtp"
+  ],
+  "approval_states": [
+    "promoted",
+    "flagged-unpromoted",
+    "exempt",
+    "undecided"
+  ],
   "assignments": [
     {
       "capability_id": "ramone-rag-generation",
@@ -18,11 +27,41 @@
       "direct_route": true,
       "when_unavailable": "not-recorded",
       "source_checks": [
-        {"field": "model", "repository": "ollama-rag-kit", "path": "app/config.py", "pattern": "llm_model: str = \"([^\"]+)\"", "expect": "qwen3.5-mtp"},
-        {"field": "model", "repository": "ollama-rag-kit", "path": "app/config.py", "pattern": "openai_model: str = \"([^\"]+)\"", "expect": "qwen3.5-mtp"},
-        {"field": "thinking", "repository": "ollama-rag-kit", "path": "app/config.py", "pattern": "llm_think: bool = (\\w+)", "expect": "False"},
-        {"field": "temperature", "repository": "ollama-rag-kit", "path": "app/config.py", "pattern": "temperature: float = ([0-9.]+)", "expect": "0.2"},
-        {"field": "max_tokens", "repository": "ollama-rag-kit", "path": "app/config.py", "pattern": "openai_max_tokens: int = (\\d+)", "expect": "512"}
+        {
+          "field": "model",
+          "repository": "ollama-rag-kit",
+          "path": "app/config.py",
+          "pattern": "llm_model: str = \"([^\"]+)\"",
+          "expect": "qwen3.5-mtp"
+        },
+        {
+          "field": "model",
+          "repository": "ollama-rag-kit",
+          "path": "app/config.py",
+          "pattern": "openai_model: str = \"([^\"]+)\"",
+          "expect": "qwen3.5-mtp"
+        },
+        {
+          "field": "thinking",
+          "repository": "ollama-rag-kit",
+          "path": "app/config.py",
+          "pattern": "llm_think: bool = (\\w+)",
+          "expect": "False"
+        },
+        {
+          "field": "temperature",
+          "repository": "ollama-rag-kit",
+          "path": "app/config.py",
+          "pattern": "temperature: float = ([0-9.]+)",
+          "expect": "0.2"
+        },
+        {
+          "field": "max_tokens",
+          "repository": "ollama-rag-kit",
+          "path": "app/config.py",
+          "pattern": "openai_max_tokens: int = (\\d+)",
+          "expect": "512"
+        }
       ]
     },
     {
@@ -37,7 +76,7 @@
       "known_gaps": [
         {
           "id": "corpus-default-unpromoted",
-          "summary": "The committed default is qwen3.5-mtp, which has no corpus-retrieval promotion record. Only qwen3:14b does. Either run the corpus evals for qwen3.5-mtp and record a promotion, or move the default back.",
+          "summary": "The committed default is qwen3.5-mtp, which has no corpus-retrieval promotion record. Only qwen3:14b does. Either run the corpus evals for qwen3.5-mtp and record a promotion, or move the default back. Seven days of live logs (read only, 2026-12-26) show no ask requests to the corpus service, and the live service sets no answer model, so the default is dormant rather than in use.",
           "needs": "owner decision, then an owner-timed eval run"
         },
         {
@@ -47,9 +86,29 @@
         }
       ],
       "source_checks": [
-        {"field": "model", "repository": "atlas-corpus", "path": "app/config.py", "pattern": "answer_model: str = \"([^\"]+)\"", "expect": "qwen3:14b", "known_gap": "corpus-default-unpromoted"},
-        {"field": "model", "repository": "atlas-corpus", "path": "app/config.py", "pattern": "answer_openai_model: str = \"([^\"]+)\"", "expect": "qwen3:14b", "known_gap": "corpus-default-unpromoted"},
-        {"field": "max_tokens", "repository": "atlas-corpus", "path": "app/config.py", "pattern": "answer_openai_max_tokens: int = (\\d+)", "expect": "140"}
+        {
+          "field": "model",
+          "repository": "atlas-corpus",
+          "path": "app/config.py",
+          "pattern": "answer_model: str = \"([^\"]+)\"",
+          "expect": "qwen3:14b",
+          "known_gap": "corpus-default-unpromoted"
+        },
+        {
+          "field": "model",
+          "repository": "atlas-corpus",
+          "path": "app/config.py",
+          "pattern": "answer_openai_model: str = \"([^\"]+)\"",
+          "expect": "qwen3:14b",
+          "known_gap": "corpus-default-unpromoted"
+        },
+        {
+          "field": "max_tokens",
+          "repository": "atlas-corpus",
+          "path": "app/config.py",
+          "pattern": "answer_openai_max_tokens: int = (\\d+)",
+          "expect": "140"
+        }
       ]
     },
     {
@@ -63,10 +122,34 @@
       "direct_route": true,
       "when_unavailable": "fail-clearly",
       "source_checks": [
-        {"field": "model", "repository": "atlas-postmortem", "path": "src/atlas_postmortem/config.py", "pattern": "ATLAS_PM_MODEL\", \"([^\"]+)\"", "expect": "qwen3:14b"},
-        {"field": "thinking", "repository": "atlas-postmortem", "path": "src/atlas_postmortem/ollama.py", "pattern": "\"think\": (\\w+)", "expect": "False"},
-        {"field": "temperature", "repository": "atlas-postmortem", "path": "src/atlas_postmortem/ollama.py", "pattern": "\"temperature\": ([0-9.]+)", "expect": "0.0"},
-        {"field": "timeout", "repository": "atlas-postmortem", "path": "src/atlas_postmortem/config.py", "pattern": "\"ATLAS_PM_OLLAMA_TIMEOUT\", (\\d+)", "expect": "600"}
+        {
+          "field": "model",
+          "repository": "atlas-postmortem",
+          "path": "src/atlas_postmortem/config.py",
+          "pattern": "ATLAS_PM_MODEL\", \"([^\"]+)\"",
+          "expect": "qwen3:14b"
+        },
+        {
+          "field": "thinking",
+          "repository": "atlas-postmortem",
+          "path": "src/atlas_postmortem/ollama.py",
+          "pattern": "\"think\": (\\w+)",
+          "expect": "False"
+        },
+        {
+          "field": "temperature",
+          "repository": "atlas-postmortem",
+          "path": "src/atlas_postmortem/ollama.py",
+          "pattern": "\"temperature\": ([0-9.]+)",
+          "expect": "0.0"
+        },
+        {
+          "field": "timeout",
+          "repository": "atlas-postmortem",
+          "path": "src/atlas_postmortem/config.py",
+          "pattern": "\"ATLAS_PM_OLLAMA_TIMEOUT\", (\\d+)",
+          "expect": "600"
+        }
       ]
     },
     {
@@ -86,14 +169,22 @@
         }
       ],
       "source_checks": [
-        {"field": "model", "repository": "atlas-watch", "path": "services/watch-concierge/identity.json", "pattern": "\"alias\": \"([^\"]+)\"", "expect": "qwen3.5-mtp"}
+        {
+          "field": "model",
+          "repository": "atlas-watch",
+          "path": "services/watch-concierge/identity.json",
+          "pattern": "\"alias\": \"([^\"]+)\"",
+          "expect": "qwen3.5-mtp"
+        }
       ]
     },
     {
       "capability_id": "daily-digest-synthesis",
       "approval": "flagged-unpromoted",
       "approved_model": "qwen3.5-mtp",
-      "alternate_models": ["qwen3:14b"],
+      "alternate_models": [
+        "qwen3:14b"
+      ],
       "thinking": "off",
       "temperature": 0.4,
       "max_tokens": 220,
@@ -107,8 +198,20 @@
         }
       ],
       "source_checks": [
-        {"field": "model", "repository": "atlas-daily-digest", "path": "wrangler.toml", "pattern": "^LLM_MODEL = \"([^\"]+)\"", "expect": "qwen3.5-mtp"},
-        {"field": "model", "repository": "atlas-daily-digest", "path": "wrangler.toml", "pattern": "^OLLAMA_MODEL = \"([^\"]+)\"", "expect": "qwen3:14b"}
+        {
+          "field": "model",
+          "repository": "atlas-daily-digest",
+          "path": "wrangler.toml",
+          "pattern": "^LLM_MODEL = \"([^\"]+)\"",
+          "expect": "qwen3.5-mtp"
+        },
+        {
+          "field": "model",
+          "repository": "atlas-daily-digest",
+          "path": "wrangler.toml",
+          "pattern": "^OLLAMA_MODEL = \"([^\"]+)\"",
+          "expect": "qwen3:14b"
+        }
       ]
     },
     {
@@ -123,12 +226,19 @@
       "known_gaps": [
         {
           "id": "memory-chat-default-banned",
-          "summary": "The memory service's committed chat default is llama3.1:8b, which is banned for interactive answers. Home Assistant now reaches Ramone through the Hermes route, so this service route may be unused. Not confirmed.",
+          "summary": "The memory service's committed chat default is llama3.1:8b, which is banned for interactive answers. Home Assistant now reaches Ramone through the Hermes route, so this service route may be unused. Not confirmed. Seven days of live logs (read only, 2026-12-26) show no chat requests to the memory service, and the live service sets no chat model, so the default is dormant rather than in use. Changing it is blocked by the memory service's protected-files test, which pins app/config.py, app/main.py and docker-compose.yml, so a fix needs that manifest updated on purpose.",
           "needs": "confirm whether anything still calls the memory service chat route, then retire it or choose a model"
         }
       ],
       "source_checks": [
-        {"field": "model", "repository": "ramone-memory", "path": "app/config.py", "pattern": "chat_model: str = \"([^\"]+)\"", "expect": "none-chosen", "known_gap": "memory-chat-default-banned"}
+        {
+          "field": "model",
+          "repository": "ramone-memory",
+          "path": "app/config.py",
+          "pattern": "chat_model: str = \"([^\"]+)\"",
+          "expect": "none-chosen",
+          "known_gap": "memory-chat-default-banned"
+        }
       ]
     },
     {
@@ -142,7 +252,13 @@
       "when_unavailable": "not-recorded",
       "exemption": "Summarisation of finished sessions only. llama3.1:8b is acceptable here and nowhere that makes causal or factual claims.",
       "source_checks": [
-        {"field": "temperature", "repository": "ramone-memory", "path": "app/config.py", "pattern": "temperature: float = ([0-9.]+)", "expect": "0.2"}
+        {
+          "field": "temperature",
+          "repository": "ramone-memory",
+          "path": "app/config.py",
+          "pattern": "temperature: float = ([0-9.]+)",
+          "expect": "0.2"
+        }
       ]
     }
   ]
