@@ -98,6 +98,27 @@
       "kind": "port",
       "target": "atlas-corpus:host:8092",
       "reason": "Compose fallback only. The live host port is 18092, set by ATLAS_CORPUS_HOST_PORT in the live runtime env, and maps to 8092 inside the container. Confirmed on SPECULAR-CORE on 26 December 2026."
+    },
+    {
+      "repository": "AtlasReaper311/atlas-bootstrap",
+      "file": "lib/services.json",
+      "kind": "port",
+      "target": "atlas-corpus:host:18092",
+      "reason": "Live value: the corpus host port on SPECULAR-CORE is 18092 (8092 inside the container). The 8092 compose fallbacks are allowlisted separately, so the report would otherwise flag the correct value against them."
+    },
+    {
+      "repository": "AtlasReaper311/specular-sentinel",
+      "file": "env.example",
+      "kind": "port",
+      "target": "atlas-corpus:host:18092",
+      "reason": "Live value: the corpus host port on SPECULAR-CORE is 18092 (8092 inside the container). The 8092 compose fallbacks are allowlisted separately, so the report would otherwise flag the correct value against them."
+    },
+    {
+      "repository": "AtlasReaper311/specular-sentinel",
+      "file": "sentinel.py",
+      "kind": "port",
+      "target": "atlas-corpus:host:18092",
+      "reason": "Live value: the corpus host port on SPECULAR-CORE is 18092 (8092 inside the container). The 8092 compose fallbacks are allowlisted separately, so the report would otherwise flag the correct value against them."
     }
   ]
 }
