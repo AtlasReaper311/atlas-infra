@@ -74,7 +74,7 @@ Repository counts and per-repo classification age quickly; do not treat any numb
 - Archived: `atlas-cv` (2025-12-27). `atlas-doc-viewer` now serves `cv.atlas-systems.uk`.
 - Deprecated: `simple-proxy` (private, external origin, security-alerts-only).
 
-Not all live infrastructure has a repository. Notably, the AWS Lambda `ramone-uptime-witness` (external Cloudflare-independent uptime witness, `eu-west-2`) is intentionally repo-less. Absence from GitHub is not proof of absence from production.
+Not all live infrastructure has a repository. Absence from GitHub is not proof of absence from production. The outside uptime witness used to be an AWS Lambda with no repository. Since 26 December 2026 it is the public repository `ramone-uptime-witness`, started every five minutes by an outside timer. The Lambda and its schedule rule are kept only as the way back, with the rule switched off.
 
 ## Core repositories
 
