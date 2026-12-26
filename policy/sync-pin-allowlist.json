@@ -84,6 +84,20 @@
       "kind": "missing_ci",
       "target": "no-workflows",
       "reason": "Community health repository. It holds issue templates, policy documents and a pull request template, and has no code to test."
+    },
+    {
+      "repository": "AtlasReaper311/atlas-bootstrap",
+      "file": "services/rag-estate/compose.yaml",
+      "kind": "port",
+      "target": "atlas-corpus:host:8092",
+      "reason": "Compose fallback only. The live host port is 18092, set by ATLAS_CORPUS_HOST_PORT in the live runtime env, and maps to 8092 inside the container. Confirmed on SPECULAR-CORE on 26 December 2026."
+    },
+    {
+      "repository": "AtlasReaper311/atlas-infra",
+      "file": "deployments/rag-estate/compose.yaml",
+      "kind": "port",
+      "target": "atlas-corpus:host:8092",
+      "reason": "Compose fallback only. The live host port is 18092, set by ATLAS_CORPUS_HOST_PORT in the live runtime env, and maps to 8092 inside the container. Confirmed on SPECULAR-CORE on 26 December 2026."
     }
   ]
 }
