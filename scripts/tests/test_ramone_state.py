@@ -3,10 +3,13 @@ from __future__ import annotations
 import datetime as dt
 import json
 import tempfile
+import sys
 import unittest
 from pathlib import Path
 
-import ramone_state as rs
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lockkeeper"))
+
+import ramone_state as rs  # noqa: E402
 
 NOW = dt.datetime(2026, 12, 24, 17, 0, 0, tzinfo=dt.timezone.utc)
 
