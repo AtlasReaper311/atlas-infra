@@ -36,12 +36,14 @@
       "repository": "AtlasReaper311/atlas-api-public",
       "source_ref": "AtlasReaper311/atlas-api-public:wrangler.toml",
       "routes": [
+        {"pattern": "api.atlas-systems.uk/.well-known/security.txt*", "custom_domain": false},
         {"pattern": "api.atlas-systems.uk/notify/recent*", "custom_domain": false},
         {"pattern": "api.atlas-systems.uk/v1*", "custom_domain": false}
       ],
       "metadata_url": "https://api.atlas-systems.uk/v1/_meta",
       "service_bindings": [
         {"binding": "ATLAS_BLACKBOX", "service": "atlas-blackbox"},
+        {"binding": "ATLAS_DORA", "service": "atlas-dora"},
         {"binding": "ATLAS_NOTIFY", "service": "atlas-notify"},
         {"binding": "ATLAS_QUOTA_WATCH", "service": "atlas-quota-watch"},
         {"binding": "DEPLOY_WATCH", "service": "deploy-watch"},
