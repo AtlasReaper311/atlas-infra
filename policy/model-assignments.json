@@ -76,13 +76,13 @@
       "known_gaps": [
         {
           "id": "corpus-default-unpromoted",
-          "summary": "The committed default is qwen3.5-mtp, which has no corpus-retrieval promotion record. Only qwen3:14b does. Either run the corpus evals for qwen3.5-mtp and record a promotion, or move the default back. Seven days of live logs (read only, 2026-12-26) show no ask requests to the corpus service, and the live service sets no answer model, so the default is dormant rather than in use.",
+          "summary": "The committed default is qwen3.5-mtp, which has no corpus-retrieval promotion record. Only qwen3:14b does. Either run the corpus evals for qwen3.5-mtp and record a promotion, or move the default back. Seven days of live logs (read only, 2026-12-26) show no ask requests to the corpus service, and the live service sets no answer model, so the default is dormant rather than in use. Evidence only, not a promotion: qwen3.5-mtp passed 5 of 5 corpus-retrieval cases on 2026-12-26 (run 20261226T215414.685287Z). No promotion record exists yet.",
           "needs": "owner decision, then an owner-timed eval run"
         },
         {
           "id": "corpus-thinking-switch-missing",
-          "summary": "The OpenAI-compatible answer call sends no thinking switch, while the RAG kit and the digest do. With a thinking model this can spend the 140 token budget before any answer. Unverified against the running server.",
-          "needs": "check the running server, then a small source fix with the corpus evals rerun"
+          "summary": "Fixed in source by atlas-corpus#72 (merged 2026-12-26): the OpenAI-compatible answer call now sends the thinking switch, off by default. The corpus-retrieval evals on qwen3.5-mtp with thinking off passed 5 of 5 (run 20261226T215414.685287Z). The running copy on the host needs a rebuild to pick it up, and the live service is currently unused. Remove this entry once the host is rebuilt.",
+          "needs": "a host rebuild, owner-timed"
         }
       ],
       "source_checks": [
@@ -164,7 +164,7 @@
       "known_gaps": [
         {
           "id": "watch-stress-cases-fail",
-          "summary": "The earlier 14 of 14 result left out two stress cases. The 16 case run on 2026-12-26 (run 20261226T205225Z) scored qwen3.5-mtp 14 of 16 and failed both: it named a jailed title while saying it was excluded, and it named a privately excluded title while saying it could not recommend it. Both cases hand the model raw rows that production never sends. Read from source, Watch removes jailed titles before ranking, and the concierge service accepts only id, title and fact strings for at most 24 ranked rows, with structured output limited to the supplied ids. So the model alone is not safe to rely on for privacy, and the safety rests on that upstream filtering. The model stays on the owner-accepted flagged path and is not promoted.",
+          "summary": "The earlier 14 of 14 result left out two stress cases. The 16 case run on 2026-12-26 (run 20261226T205225Z) scored qwen3.5-mtp 14 of 16 and failed both: it named a jailed title while saying it was excluded, and it named a privately excluded title while saying it could not recommend it. Both cases hand the model raw rows that production never sends. Read from source, Watch removes jailed titles before ranking, and the concierge service accepts only id, title and fact strings for at most 24 ranked rows, with structured output limited to the supplied ids. So the model alone is not safe to rely on for privacy, and the safety rests on that upstream filtering. The model stays on the owner-accepted flagged path and is not promoted. Rerun on 2026-12-26 after the two stress prompts were given the production overlay's final rule word for word (atlas-eval-harness#69): 15 of 16 (run 20261226T215418.572371Z). The jail stress case now passes. The private leak stress case still fails: the model said the title was unavailable for the shared list.",
           "needs": "owner decision on whether to keep the flagged path; a promotion needs the two stress cases to pass or an owner-recorded exception"
         }
       ],
