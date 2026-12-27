@@ -286,7 +286,7 @@ def build_estate(
         items = groups.get(gid, [])
         seen = sum(1 for i in items if i["state"] != "unknown")
         out_groups.append({"id": gid, "label": GROUP_LABELS[gid], "state": worst([i["state"] for i in items]), "seen": seen, "total": len(items), "items": items})
-    all_states = [g["state"] for g in out_groups if g["id"] != "backups"]
+    all_states = [g["state"] for g in out_groups if g["id"] != "backups" or rows is not None]
     return {
         "schema": SCHEMA,
         "generated_at": now.isoformat(timespec="seconds"),

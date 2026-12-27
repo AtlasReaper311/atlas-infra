@@ -219,9 +219,47 @@ class EstateTests(unittest.TestCase):
         self.assertEqual(item(p, "forge", "forge_house")["state"], "warn")
         self.assertEqual(item(p, "pc", "core_house")["state"], "ok")
 
-    def test_overall_ignores_backups_but_not_unknown_elsewhere(self) -> None:
-        p = build(self_health={"state": "ok", "checked_at": iso(0)})
-        self.assertEqual(p["overall"], "ok")
+    def test_overall_ignores_backups_when_not_set_up_and_counts_them_when_configured(self) -> None:
+        from lockkeeper import backups
+
+        not_set_up = build(self_health={"state": "ok", "checked_at": iso(0)})
+        self.assertEqual(group(not_set_up, "backups")["state"], "unknown")
+        self.assertEqual(not_set_up["overall"], "ok")
+
+        stamp = NOW.timestamp()
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            cfg = base / "sets.json"
+            base_env = {"LOCKKEEPER_PEER_URL": "http://peer.invalid:8787", backups.SETS_ENV: str(cfg)}
+
+            def run_with_set(spec: dict) -> dict:
+                cfg.write_text(json.dumps([spec]), encoding="utf-8")
+                return build(env=base_env, self_health={"state": "ok", "checked_at": iso(0)})
+
+            fresh = base / "fresh-1.tgz"
+            fresh.write_bytes(b"x" * 2000)
+            os.utime(fresh, (stamp - 2 * 3600, stamp - 2 * 3600))
+            good = run_with_set({"id": "hermes", "label": "Hermes", "glob": str(base / "fresh-*.tgz"), "max_age_hours": 24, "min_bytes": 1000})
+            self.assertEqual(group(good, "backups")["state"], "ok")
+            self.assertEqual(good["overall"], "ok")
+
+            late = base / "late-1.tgz"
+            late.write_bytes(b"x" * 2000)
+            os.utime(late, (stamp - 30 * 3600, stamp - 30 * 3600))
+            stale_warn = run_with_set({"id": "hermes", "label": "Hermes", "glob": str(base / "late-*.tgz"), "max_age_hours": 24, "min_bytes": 1000})
+            self.assertEqual(group(stale_warn, "backups")["state"], "warn")
+            self.assertEqual(stale_warn["overall"], "warn")
+
+            very_old = base / "very-old-1.tgz"
+            very_old.write_bytes(b"x" * 2000)
+            os.utime(very_old, (stamp - 60 * 3600, stamp - 60 * 3600))
+            stale_bad = run_with_set({"id": "hermes", "label": "Hermes", "glob": str(base / "very-old-*.tgz"), "max_age_hours": 24, "min_bytes": 1000})
+            self.assertEqual(group(stale_bad, "backups")["state"], "bad")
+            self.assertEqual(stale_bad["overall"], "bad")
+
+            missing = run_with_set({"id": "hermes", "label": "Hermes", "glob": str(base / "missing-*.tgz"), "max_age_hours": 24, "min_bytes": 1000})
+            self.assertEqual(group(missing, "backups")["state"], "bad")
+            self.assertEqual(missing["overall"], "bad")
 
 
 class FakeClock:
