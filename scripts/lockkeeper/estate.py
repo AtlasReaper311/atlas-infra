@@ -15,9 +15,9 @@ Rules, tested:
   * Only a fixed list of plain fields is copied. No hostnames, addresses, paths, people,
     health or money values leave this module. Detail text is rebuilt from fixed phrases,
     never copied from a source.
-  * Backups are read from the copies themselves (see `backups.py`). With no backup sets configured they
-    are "unknown" and listed under `not_connected`. The repository's backup audit is fixture-only and is
-    not evidence.
+  * Backups are read from the copies themselves (see `backups.py`). Configured backup sets count toward
+    `overall`. With no backup sets configured they stay "unknown", do not degrade `overall`, and are
+    listed under `not_connected`. The repository's backup audit is fixture-only and is not evidence.
   * Reading is pure apart from the injected fetcher. Nothing is written.
 """
 

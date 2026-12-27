@@ -22,7 +22,7 @@ async function sheetEstate(){
  const rows=[];
  if(!e||!Array.isArray(e.groups)){rows.push(rowEl("I cannot see the estate","The house could not read /api/estate. That does not mean the estate is fine.",["can't see","b-guess"]));}
  else{
-  rows.push(rowEl("Overall"+(e.role?" (answered by "+e.role+")":""),"The worst state of the sites, services, PC and Forge. Backups are listed apart.",[ST_WORD[e.overall]||"can't see",ST_BADGE[e.overall]||"b-guess"]));
+  rows.push(rowEl("Overall"+(e.role?" (answered by "+e.role+")":""),"The worst state of the sites, services, PC, Forge and configured backups.",[ST_WORD[e.overall]||"can't see",ST_BADGE[e.overall]||"b-guess"]));
   e.groups.forEach(g=>{rows.push(rowEl(g.label+": "+g.seen+" of "+g.total+" readable","",[ST_WORD[g.state]||"can't see",ST_BADGE[g.state]||"b-guess"]));(g.items||[]).forEach(it=>rows.push(estateRow(it)));});
   (e.not_connected||[]).forEach(t=>rows.push(rowEl("Not connected",t,["can't see","b-guess"])));
  }
