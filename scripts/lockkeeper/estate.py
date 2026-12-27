@@ -15,9 +15,9 @@ Rules, tested:
   * Only a fixed list of plain fields is copied. No hostnames, addresses, paths, people,
     health or money values leave this module. Detail text is rebuilt from fixed phrases,
     never copied from a source.
-  * Backups are read from the copies themselves (see `backups.py`). With no backup sets configured they
-    are "unknown" and listed under `not_connected`. The repository's backup audit is fixture-only and is
-    not evidence.
+  * Backups are read from the copies themselves (see `backups.py`). Configured backup sets count toward
+    `overall`. With no backup sets configured they stay "unknown", do not degrade `overall`, and are
+    listed under `not_connected`. The repository's backup audit is fixture-only and is not evidence.
   * Reading is pure apart from the injected fetcher. Nothing is written.
 """
 
@@ -286,7 +286,7 @@ def build_estate(
         items = groups.get(gid, [])
         seen = sum(1 for i in items if i["state"] != "unknown")
         out_groups.append({"id": gid, "label": GROUP_LABELS[gid], "state": worst([i["state"] for i in items]), "seen": seen, "total": len(items), "items": items})
-    all_states = [g["state"] for g in out_groups if g["id"] != "backups"]
+    all_states = [g["state"] for g in out_groups if g["id"] != "backups" or rows is not None]
     return {
         "schema": SCHEMA,
         "generated_at": now.isoformat(timespec="seconds"),
