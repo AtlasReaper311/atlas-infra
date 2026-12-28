@@ -42,14 +42,47 @@ def _safe(fetch: Fetcher, url: str, headers: dict[str, str] | None = None) -> An
         return None
 
 
+def _count(value: Any) -> int | None:
+    """A non-negative whole number, or None when the field is missing or malformed."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def alarm_level(status: Any) -> str | None:
+    """Read the atlas-notify status as the house alarm level: bad, warn, ok or unknown. None means unreadable.
+
+    atlas-notify says something_wrong for two different things: a problem that is open now (an unresolved
+    drawer entry or a security event) and a failure from the last day that nothing has confirmed as recovered.
+    Only the first is red. The second is amber ("warn"), because the house cannot tell whether it is over, and
+    it never goes green on its own. If the counts are missing or malformed, something_wrong stays red.
+    """
+    state = status.get("state") if isinstance(status, dict) else None
+    if state not in {"all_good", "something_wrong", "unknown"}:
+        return None
+    if state != "something_wrong":
+        return "ok" if state == "all_good" else "unknown"
+    unresolved = status.get("unresolved")
+    recent = status.get("recent")
+    if not isinstance(unresolved, dict) or not isinstance(recent, dict):
+        return "bad"
+    open_now = [_count(unresolved.get(k)) for k in ("open", "retrying", "needs_you")]
+    security = _count(recent.get("security"))
+    failures = _count(recent.get("needs_you"))
+    if None in open_now or security is None or failures is None:
+        return "bad"
+    if sum(open_now) > 0 or security > 0:
+        return "bad"
+    return "warn" if failures > 0 else "bad"
+
+
 def weather(status: dict[str, Any] | None) -> dict[str, str]:
     """Map the atlas-notify estate status to canal weather. Unreadable means fog."""
-    if not isinstance(status, dict) or status.get("state") not in {"all_good", "something_wrong", "unknown"}:
+    level = alarm_level(status)
+    if level is None:
         return {"kind": "fog", "label": "fog: status unreadable", "source": "atlas-notify /notify/status"}
-    state = status["state"]
-    kind = {"all_good": "fair", "something_wrong": "storm", "unknown": "fog"}[state]
+    kind = {"ok": "fair", "bad": "storm", "unknown": "fog", "warn": "fog"}[level]
     reasons = status.get("reasons") or []
-    label = {"fair": "fair: all good", "storm": "storm: something is wrong", "fog": "fog: no recent check"}[kind]
+    label = {"ok": "fair: all good", "bad": "storm: something is wrong", "unknown": "fog: no recent check",
+             "warn": "fog: a failure was seen, recovery not confirmed"}[level]
     return {"kind": kind, "label": label, "detail": "; ".join(str(r) for r in reasons)[:300], "source": "atlas-notify /notify/status"}
 
 

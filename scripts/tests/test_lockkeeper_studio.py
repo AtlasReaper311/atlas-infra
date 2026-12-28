@@ -130,6 +130,11 @@ class CanalTests(unittest.TestCase):
 
     def test_weather_mapping(self) -> None:
         self.assertEqual(spine.weather({"state": "something_wrong", "reasons": ["a"]})["kind"], "storm")
+        quiet = {"open": 0, "retrying": 0, "needs_you": 0}
+        earlier = spine.weather({"state": "something_wrong", "unresolved": quiet, "recent": {"needs_you": 2, "security": 0}, "reasons": ["a"]})
+        self.assertEqual(earlier["kind"], "fog")
+        self.assertIn("recovery not confirmed", earlier["label"])
+        self.assertEqual(spine.weather({"state": "something_wrong", "unresolved": {**quiet, "open": 1}, "recent": {"needs_you": 2, "security": 0}})["kind"], "storm")
         self.assertEqual(spine.weather({"state": "unknown"})["kind"], "fog")
         self.assertEqual(spine.weather({"state": "nonsense"})["kind"], "fog")
         self.assertEqual(spine.weather(None)["kind"], "fog")

@@ -41,7 +41,7 @@ def stats(**overrides):
     return {"ok": True, "estate": {"component_details": details}}
 
 
-def fake_fetch(stats_body=None, down=(), peer_state="ok", status_state="all_good", heartbeat_minutes=768, online=True):
+def fake_fetch(stats_body=None, down=(), peer_state="ok", status_state="all_good", heartbeat_minutes=768, online=True, notify_extra=None):
     def fetch(url, headers):
         for needle in down:
             if needle in url:
@@ -51,7 +51,7 @@ def fake_fetch(stats_body=None, down=(), peer_state="ok", status_state="all_good
         if url.endswith("/specular"):
             return {"online": online, "last_seen": iso(1), "telemetry": {"host": {"hostname": "PRIVATE-NAME"}, "gpu": {"temperature_c": 31}}}
         if url.endswith("/notify/status"):
-            return {"state": status_state, "reasons": [], "heartbeat": {"ts": iso(heartbeat_minutes), "age_minutes": heartbeat_minutes}}
+            return {"state": status_state, "reasons": [], "heartbeat": {"ts": iso(heartbeat_minutes), "age_minutes": heartbeat_minutes}, **(notify_extra or {})}
         if url.endswith("/api/health"):
             return {"schema": 1, "state": peer_state, "checked_at": iso(1)}
         raise AssertionError(url)
@@ -191,6 +191,32 @@ class EstateTests(unittest.TestCase):
         self.assertEqual(item(build(status_state="something_wrong"), "services", "alarm")["state"], "bad")
         self.assertEqual(item(build(status_state="unknown"), "services", "alarm")["state"], "unknown")
         self.assertEqual(item(build(down=["/notify/status"]), "services", "alarm")["state"], "unknown")
+
+    def test_alarm_red_only_for_open_problems(self) -> None:
+        def alarm(**extra):
+            return item(build(status_state="something_wrong", notify_extra=extra), "services", "alarm")
+
+        quiet = {"open": 0, "retrying": 0, "needs_you": 0}
+        # a failure in the last day that nothing confirmed as recovered: amber, never red, never green
+        seen = alarm(unresolved=quiet, recent={"needs_you": 2, "security": 0, "recovered": 0})
+        self.assertEqual(seen["state"], "warn")
+        self.assertIn("recovery not confirmed", seen["detail"])
+        # an open drawer entry or a security event is still red
+        self.assertEqual(alarm(unresolved={**quiet, "retrying": 1}, recent={"needs_you": 0, "security": 0})["state"], "bad")
+        self.assertEqual(alarm(unresolved=quiet, recent={"needs_you": 0, "security": 1})["state"], "bad")
+        self.assertEqual(alarm(unresolved={**quiet, "needs_you": 1}, recent={"needs_you": 2, "security": 0})["state"], "bad")
+        # missing or malformed counts cannot soften anything
+        self.assertEqual(alarm()["state"], "bad")
+        self.assertEqual(alarm(unresolved=quiet, recent={"needs_you": "2", "security": 0})["state"], "bad")
+        self.assertEqual(alarm(unresolved=quiet, recent={"needs_you": True, "security": 0})["state"], "bad")
+        self.assertEqual(alarm(unresolved={**quiet, "open": -1}, recent={"needs_you": 1, "security": 0})["state"], "bad")
+        # something_wrong with nothing counted is still red: the house cannot explain it away
+        self.assertEqual(alarm(unresolved=quiet, recent={"needs_you": 0, "security": 0})["state"], "bad")
+
+    def test_recovered_problems_stay_visible_when_green(self) -> None:
+        ok = item(build(status_state="all_good", notify_extra={"recent": {"recovered": 2}}), "services", "alarm")
+        self.assertEqual(ok["state"], "ok")
+        self.assertIn("2 earlier recovered", ok["detail"])
 
     def test_peer_states(self) -> None:
         self.assertEqual(item(build(peer_state="ok"), "forge", "forge_house")["state"], "ok")
