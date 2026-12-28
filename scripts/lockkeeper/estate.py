@@ -29,8 +29,10 @@ from typing import Any, Callable
 
 try:
     from lockkeeper import backups as backups_mod
+    from lockkeeper.spine import alarm_level
 except ImportError:  # run as a script from its own folder
     import backups as backups_mod  # type: ignore[no-redef]
+    from spine import alarm_level  # type: ignore[no-redef]
 
 Fetcher = Callable[[str, dict[str, str]], Any]
 
@@ -187,14 +189,24 @@ def pc_online_item(specular: Any, now: datetime.datetime) -> tuple[dict[str, Any
     return item("pc_online", "PC awake", "unknown", "can't see: the PC is off or asleep", measured_at=seen, age_seconds=age, source="public telemetry"), {"state": "ok", "reason": None}
 
 
+def _alarm_ok_detail(status: dict[str, Any]) -> str:
+    """Plain words for a green alarm. Earlier problems that were confirmed recovered stay visible."""
+    recent = status.get("recent")
+    recovered = recent.get("recovered") if isinstance(recent, dict) else None
+    if isinstance(recovered, int) and not isinstance(recovered, bool) and recovered > 0:
+        return f"no open alarms, {recovered} earlier recovered"
+    return "no open alarms"
+
+
 def notify_items(status: Any, now: datetime.datetime) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """House alarm lamp and the morning heartbeat, from atlas-notify."""
-    state = status.get("state") if isinstance(status, dict) else None
-    if state not in {"all_good", "something_wrong", "unknown"}:
+    level = alarm_level(status)
+    if level is None:
         return [cant_see("alarm", "House alarm", "alerts service unreadable", "atlas-notify"), cant_see("heartbeat", "Morning heartbeat", "alerts service unreadable", "atlas-notify")], {"state": "fog", "reason": "status unreadable"}
-    alarm = {"all_good": item("alarm", "House alarm", "ok", "no open alarms", source="atlas-notify"),
-             "something_wrong": item("alarm", "House alarm", "bad", "something needs attention", source="atlas-notify"),
-             "unknown": cant_see("alarm", "House alarm", "no recent check", "atlas-notify")}[state]
+    alarm = {"ok": item("alarm", "House alarm", "ok", _alarm_ok_detail(status), source="atlas-notify"),
+             "bad": item("alarm", "House alarm", "bad", "something needs attention", source="atlas-notify"),
+             "warn": item("alarm", "House alarm", "warn", "failed earlier, recovery not confirmed", source="atlas-notify"),
+             "unknown": cant_see("alarm", "House alarm", "no recent check", "atlas-notify")}[level]
     hb = status.get("heartbeat") if isinstance(status.get("heartbeat"), dict) else {}
     minutes = hb.get("age_minutes")
     if isinstance(minutes, bool) or not isinstance(minutes, (int, float)) or minutes < 0:
