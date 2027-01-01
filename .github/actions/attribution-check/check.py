@@ -78,6 +78,49 @@ def selected(path, scope):
         return p.parts[0] == "scheduled" and p.name in {"index.html", "meta.toml"}
     return False
 
+STAGED_PATTERNS = {
+    "regenerate": (re.compile(r"drafts/scheduled/[^/]+/(?:index\.html|meta\.toml)"),),
+    "sync": (
+        re.compile(r"scheduled/[^/]+/(?:index\.html|meta\.toml)"),
+        re.compile(r"rollouts/published-article-refresh/bundles/[^/]+/[^/]+/(?:index\.html|meta\.toml|provenance\.json)"),
+    ),
+    "consume": (re.compile(r"scheduled/[^/]+/(?:index\.html|meta\.toml)"),),
+    "receipt": (re.compile(r"rollouts/published-article-refresh/receipts/[^/]+\.json"),),
+}
+
+
+def staged_review(repo, scope, approval_file, expected_head):
+    """Review exactly one generated commit on the current main tip."""
+    if scope not in STAGED_PATTERNS or not re.fullmatch(r"[a-f0-9]{40}", expected_head or ""):
+        raise ValueError("Invalid staged review scope or SHA")
+    base = git(repo, "rev-parse", "refs/remotes/origin/main").strip()
+    head = git(repo, "rev-parse", "HEAD").strip()
+    parents = git(repo, "rev-list", "--parents", "-n", "1", head).split()
+    if head != expected_head or parents != [head, base]:
+        raise ValueError("Staged commit is not exactly one commit on current main")
+    if git(repo, "status", "--porcelain"):
+        raise ValueError("Staged review requires a clean checkout")
+    approvals = ledger(blob(repo, base, approval_file) if git(repo, "ls-tree", "-z", base, "--", approval_file) else None)
+    message = git(repo, "show", "-s", "--format=%B", head)
+    results = list(findings("@commit", enumerate(message.splitlines(), 1), False, approvals))
+    entries = git(repo, "diff", "--name-status", "--no-renames", "-z", base, head).split("\0")
+    if not entries or entries[-1] != "" or len(entries) < 3 or len(entries[:-1]) % 2:
+        raise ValueError("Missing or invalid staged diff")
+    for status, path in zip(entries[:-1:2], entries[1:-1:2]):
+        if not any(pattern.fullmatch(path) for pattern in STAGED_PATTERNS[scope]):
+            raise ValueError("Staged change outside permitted generated paths")
+        if status not in {"A", "M", "D"} or (scope == "consume" and status != "D") or (scope == "receipt" and status != "A"):
+            raise ValueError("Invalid staged change type")
+        for ref in (base, head):
+            entry = git(repo, "ls-tree", "-z", ref, "--", path)
+            if entry and not entry.startswith("100644 blob "):
+                raise ValueError("Staged path must be a regular non-executable file")
+        results.extend(findings(path, added_lines(blob(repo, base, path), blob(repo, head, path)), True, approvals))
+    if scope == "receipt" and len(entries) != 3:
+        raise ValueError("Only one append-only receipt may be staged")
+    return results
+
+
 def added_lines(before, after):
     a, b = before.splitlines(), after.splitlines()
     for kind, _, _, start, end in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
@@ -103,7 +146,9 @@ def working_file(repo, path):
         raise ValueError("Refusing symlink or out-of-repository candidate")
     return target.read_text(encoding="utf-8") if target.is_file() else ""
 
-def collect(repo, mode, scope, approval_file, event_file):
+def collect(repo, mode, scope, approval_file, event_file, expected_head=None):
+    if mode == "staged":
+        return staged_review(repo, scope, approval_file, expected_head)
     results = []
     if mode == "pr":
         event = json.loads(event_file.read_text(encoding="utf-8"))["pull_request"]
@@ -136,14 +181,15 @@ def collect(repo, mode, scope, approval_file, event_file):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=["pr", "candidate"], required=True)
-    parser.add_argument("--scope", choices=["none", "site", "articles", "queue"], required=True)
+    parser.add_argument("--mode", choices=["pr", "candidate", "staged"], required=True)
+    parser.add_argument("--scope", choices=["none", "site", "articles", "queue", *STAGED_PATTERNS], required=True)
     parser.add_argument("--repository", type=Path, required=True)
     parser.add_argument("--approvals", required=True)
     parser.add_argument("--event", type=Path)
+    parser.add_argument("--expected-head")
     args = parser.parse_args()
     try:
-        results = collect(args.repository.resolve(), args.mode, args.scope, args.approvals, args.event)
+        results = collect(args.repository.resolve(), args.mode, args.scope, args.approvals, args.event, args.expected_head)
     except (ValueError, OSError, KeyError, TypeError, AttributeError) as error:
         print(f"Attribution check could not establish review evidence: {type(error).__name__}", file=sys.stderr)
         return 2
