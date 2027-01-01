@@ -1,0 +1,26 @@
+name: Atlas attribution review
+description: Check new signatures, private session links and public attribution
+inputs:
+  mode:
+    description: PR or publication candidate
+    required: true
+  scope:
+    description: none, site, articles or queue
+    required: true
+  repository-path:
+    description: Git working tree path
+    default: .
+  approval-path:
+    description: Base-relative PR ledger or candidate ledger file
+    default: .atlas/attribution-approvals.json
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        ATTR_MODE: ${{ inputs.mode }}
+        ATTR_SCOPE: ${{ inputs.scope }}
+        ATTR_REPO: ${{ inputs.repository-path }}
+        ATTR_APPROVALS: ${{ inputs.approval-path }}
+      run: |
+        python3 "$GITHUB_ACTION_PATH/check.py" --mode "$ATTR_MODE" --scope "$ATTR_SCOPE" --repository "$ATTR_REPO" --approvals "$ATTR_APPROVALS" --event "$GITHUB_EVENT_PATH"
