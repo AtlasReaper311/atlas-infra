@@ -154,7 +154,7 @@ jobs:
           grep -Fq 'Part of [atlas-systems.uk](https://atlas-systems.uk)' "$README"
           grep -Fq 'labelColor=0a0a0f' "$README"
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.0.0, Node 24
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.0.0, Node 24
         with:
           node-version: "22"
           cache: npm
@@ -232,7 +232,7 @@ jobs:
         with:
           ref: ${{ needs.gate.outputs.deploy_sha || github.sha }}
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.0.0, Node 24
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.0.0, Node 24
         with:
           node-version: "22"
           cache: npm
