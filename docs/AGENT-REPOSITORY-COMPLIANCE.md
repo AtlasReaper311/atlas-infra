@@ -31,6 +31,10 @@ A repository can have a correct README and still be non-compliant because its cl
 
 An agent must therefore complete the full lifecycle decision before editing files.
 
+## Engineering provenance and attribution
+
+Follow the [AI attribution policy](AI-ATTRIBUTION-POLICY.md) for AI assistance, commit and pull-request metadata, public credits and asset provenance. Do not append automatic self-credit or private session links. Obtain Atlas's explicit approval for new public attribution and retain accurate contributor and licence information.
+
 ## Part 0: inspect before deciding
 
 Before creating or changing anything, inspect:
