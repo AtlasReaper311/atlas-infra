@@ -86,6 +86,48 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(len(result),2)
         self.assertEqual({f[0] for f in result},{"writing/new/index.html","writing/existing/index.html"})
 
+    def staged(self, operation, head, base=None):
+        self.git("update-ref", "refs/remotes/origin/main", base or self.base)
+        return collect(self.repo, "staged", operation, ".atlas/attribution-approvals.json", None, head)
+
+    def test_staged_regenerate_checks_new_credit_and_commit(self):
+        self.write("drafts/scheduled/example/index.html", "<p>Claude and I wrote this.</p>")
+        head = self.commit("Co-Authored-By: Codex <example@example.invalid>")
+        self.assertEqual({f[2] for f in self.staged("regenerate", head)}, {"public-attribution-review", "ai-coauthor-review"})
+
+    def test_staged_clean_sync(self):
+        self.write("scheduled/example/index.html", "<p>Engineering article.</p>")
+        self.write("rollouts/published-article-refresh/bundles/request/example/provenance.json", "{}")
+        self.assertEqual(self.staged("sync", self.commit()), [])
+
+    def test_staged_outside_generated_paths_fails(self):
+        self.write(".github/workflows/attribution-review.yml", "name: Unsafe")
+        with self.assertRaises(ValueError):
+            self.staged("sync", self.commit())
+
+    def test_staged_stale_parent_fails(self):
+        self.write("scheduled/example/meta.toml", 'title = "Example"')
+        head = self.commit()
+        with self.assertRaises(ValueError):
+            self.staged("sync", head, base=head)
+
+    def test_staged_wrong_head_fails(self):
+        self.write("scheduled/example/meta.toml", 'title = "Example"')
+        self.commit()
+        with self.assertRaises(ValueError):
+            self.staged("sync", self.base)
+
+    def test_consume_rejects_addition(self):
+        self.write("scheduled/example/meta.toml", 'title = "Example"')
+        with self.assertRaises(ValueError):
+            self.staged("consume", self.commit())
+
+    def test_receipt_requires_exactly_one_new_file(self):
+        self.write("rollouts/published-article-refresh/receipts/one.json", "{}")
+        self.write("rollouts/published-article-refresh/receipts/two.json", "{}")
+        with self.assertRaises(ValueError):
+            self.staged("receipt", self.commit())
+
     def test_ledger_rejects_invalid(self):
         for value in ["", "{}", '{"version":1,"approvals":[{}]}']:
             with self.subTest(value=value), self.assertRaises(ValueError):

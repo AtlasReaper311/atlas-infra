@@ -2,10 +2,10 @@ name: Atlas attribution review
 description: Check new signatures, private session links and public attribution
 inputs:
   mode:
-    description: PR or publication candidate
+    description: PR, publication candidate or staged commit
     required: true
   scope:
-    description: none, site, articles or queue
+    description: none, site, articles, queue or staged operation (regenerate, sync, consume, receipt)
     required: true
   repository-path:
     description: Git working tree path
@@ -13,6 +13,9 @@ inputs:
   approval-path:
     description: Base-relative PR ledger or candidate ledger file
     default: .atlas/attribution-approvals.json
+  expected-head:
+    description: Exact staged commit SHA
+    default: ""
 runs:
   using: composite
   steps:
@@ -21,6 +24,7 @@ runs:
         ATTR_MODE: ${{ inputs.mode }}
         ATTR_SCOPE: ${{ inputs.scope }}
         ATTR_REPO: ${{ inputs.repository-path }}
+        ATTR_EXPECTED_HEAD: ${{ inputs.expected-head }}
         ATTR_APPROVALS: ${{ inputs.approval-path }}
       run: |
-        python3 "$GITHUB_ACTION_PATH/check.py" --mode "$ATTR_MODE" --scope "$ATTR_SCOPE" --repository "$ATTR_REPO" --approvals "$ATTR_APPROVALS" --event "$GITHUB_EVENT_PATH"
+        python3 "$GITHUB_ACTION_PATH/check.py" --mode "$ATTR_MODE" --scope "$ATTR_SCOPE" --repository "$ATTR_REPO" --approvals "$ATTR_APPROVALS" --event "$GITHUB_EVENT_PATH" --expected-head "$ATTR_EXPECTED_HEAD"

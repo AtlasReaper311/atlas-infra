@@ -1,0 +1,21 @@
+name: Stage attribution-reviewed automation commit
+description: Wait for the repository-owned attribution gate to promote an exact commit
+inputs:
+  operation:
+    description: regenerate, sync, consume or receipt
+    required: true
+  repository-path:
+    description: Git working tree containing the single committed candidate
+    default: .
+  dispatch:
+    description: Dispatch the check for a same-repository GITHUB_TOKEN push
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        STAGE_OPERATION: ${{ inputs.operation }}
+        STAGE_REPO: ${{ inputs.repository-path }}
+        STAGE_DISPATCH: ${{ inputs.dispatch }}
+      run: bash "$GITHUB_ACTION_PATH/stage.sh"
